@@ -24,7 +24,8 @@
         <activity
             android:name=".AboutActivity"
             android:exported="true"
-            android:label="@string/about_title">
+            android:label="@string/about_title"
+            android:taskAffinity="">
             <intent-filter>
                 <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
                 <category android:name="android.intent.category.DEFAULT" />
