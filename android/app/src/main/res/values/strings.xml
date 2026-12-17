@@ -1,3 +1,8 @@
 <resources>
     <string name="app_name">PhoneCam</string>
+    <string name="permission_title">Camera access needed</string>
+    <string name="permission_body">PhoneCam uses this phone\'s camera as a webcam for your laptop.</string>
+    <string name="permission_allow">Allow camera</string>
+    <string name="camera_front">Front</string>
+    <string name="camera_back">Back</string>
 </resources>
