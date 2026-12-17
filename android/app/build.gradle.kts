@@ -1,15 +1,14 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
-    namespace = "dev.phonecam.app"
+    namespace = "com.lusansapkota.phonecam"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "dev.phonecam.app"
+        applicationId = "com.lusansapkota.phonecam"
         minSdk = 31
         targetSdk = 36
         versionCode = 1
@@ -42,8 +41,6 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    debugImplementation("androidx.compose.ui:ui-tooling")
 
     val camerax = "1.6.0"
     implementation("androidx.camera:camera-camera2:$camerax")

@@ -1,4 +1,4 @@
-package dev.phonecam.app
+package com.lusansapkota.phonecam
 
 import android.content.res.Configuration
 import androidx.camera.core.CameraSelector
@@ -67,7 +67,7 @@ fun PermissionScreen(onAllow: () -> Unit) {
 
 @Composable
 fun CameraScreen(
-    controller: CameraController?,
+    controller: CameraController,
     selector: CameraSelector,
     hasFront: Boolean,
     hasBack: Boolean,
@@ -94,14 +94,9 @@ fun CameraScreen(
 }
 
 @Composable
-private fun CameraPreview(controller: CameraController?, selector: CameraSelector, ratio: Float) {
-    val modifier = Modifier.aspectRatio(ratio).clip(RoundedCornerShape(32.dp))
-    if (controller == null) {
-        Box(modifier.background(MaterialTheme.colorScheme.surfaceContainer))
-        return
-    }
+private fun CameraPreview(controller: CameraController, selector: CameraSelector, ratio: Float) {
     AndroidView(
-        modifier = modifier,
+        modifier = Modifier.aspectRatio(ratio).clip(RoundedCornerShape(32.dp)),
         factory = { context ->
             PreviewView(context).apply {
                 // The default SurfaceView ignores the rounded corners.

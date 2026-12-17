@@ -1,14 +1,12 @@
-package dev.phonecam.app
+package com.lusansapkota.phonecam
 
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,12 +18,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LifecycleStartEffect
 
 class MainActivity : ComponentActivity() {
     private var cameraAllowed by mutableStateOf(false)
 
-    private val requestCamera =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    private val requestPermissions =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+            val granted = results[Manifest.permission.CAMERA] == true
             cameraAllowed = granted
             // Android stops showing the dialog after repeated denials, so settings is the only way left.
             if (!granted && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
@@ -50,10 +50,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
-        )
+        enableEdgeToEdge()
         val hasFront = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)
         val hasBack = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA)
 
@@ -61,6 +58,10 @@ class MainActivity : ComponentActivity() {
             PhoneCamTheme {
                 if (cameraAllowed) {
                     var front by rememberSaveable { mutableStateOf(!hasBack) }
+                    LifecycleStartEffect(front) {
+                        showCameraNotification(this@MainActivity, front)
+                        onStopOrDispose { hideCameraNotification(this@MainActivity) }
+                    }
                     CameraScreen(
                         controller = controller,
                         selector = if (front) CameraSelector.DEFAULT_FRONT_CAMERA
@@ -71,7 +72,14 @@ class MainActivity : ComponentActivity() {
                     )
                 } else {
                     PermissionScreen(
-                        onAllow = { requestCamera.launch(Manifest.permission.CAMERA) },
+                        onAllow = {
+                            requestPermissions.launch(
+                                arrayOf(
+                                    Manifest.permission.CAMERA,
+                                    Manifest.permission.POST_NOTIFICATIONS,
+                                )
+                            )
+                        },
                     )
                 }
             }
