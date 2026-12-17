@@ -77,7 +77,7 @@ private fun AboutScreen(version: String) {
         }
         Column(Modifier.clip(RoundedCornerShape(32.dp)), Arrangement.spacedBy(2.dp)) {
             LinkRow(R.string.about_website_title, R.string.about_website, "https://phonecam.lusansapkota.com.np")
-            LinkRow(R.string.about_author_title, R.string.about_author, "https://github.com/Lusan-sapkota")
+            LinkRow(R.string.about_author_title, R.string.about_author, "https://lusansapkota.com.np")
             LinkRow(R.string.about_license_title, R.string.about_license, "https://www.gnu.org/licenses/gpl-3.0.html")
             LinkRow(R.string.about_libraries_title, R.string.about_libraries, "https://www.apache.org/licenses/LICENSE-2.0")
         }

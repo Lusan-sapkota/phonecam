@@ -131,7 +131,7 @@ fun CameraScreen(
             Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
                 viewfinder(16f / 9f)
             }
-            CameraTabs(front, hasFront, hasBack, onSelectFront, Modifier.width(200.dp))
+            CameraTabs(front, hasFront, hasBack, onSelectFront, Modifier.width(112.dp), vertical = true)
         }
     } else {
         Column(screen, Arrangement.spacedBy(16.dp)) {
@@ -165,12 +165,17 @@ private fun CameraTabs(
     hasBack: Boolean,
     onSelectFront: (Boolean) -> Unit,
     modifier: Modifier,
+    vertical: Boolean = false,
 ) {
     val position by animateFloatAsState(
         if (front) -1f else 1f,
         spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
         label = "tab",
     )
+    val tabs = @Composable { tab: Modifier ->
+        CameraTab(stringResource(R.string.camera_front), front, hasFront, tab) { onSelectFront(true) }
+        CameraTab(stringResource(R.string.camera_back), !front, hasBack, tab) { onSelectFront(false) }
+    }
     Box(
         modifier
             .clip(CircleShape)
@@ -180,19 +185,16 @@ private fun CameraTabs(
         Box(Modifier.matchParentSize()) {
             Box(
                 Modifier
-                    .align(BiasAlignment(position, 0f))
-                    .fillMaxWidth(0.5f)
-                    .fillMaxHeight()
+                    .align(if (vertical) BiasAlignment(0f, position) else BiasAlignment(position, 0f))
+                    .fillMaxWidth(if (vertical) 1f else 0.5f)
+                    .fillMaxHeight(if (vertical) 0.5f else 1f)
                     .background(MaterialTheme.colorScheme.primary, CircleShape)
             )
         }
-        Row(Modifier.selectableGroup()) {
-            CameraTab(stringResource(R.string.camera_front), front, hasFront, Modifier.weight(1f)) {
-                onSelectFront(true)
-            }
-            CameraTab(stringResource(R.string.camera_back), !front, hasBack, Modifier.weight(1f)) {
-                onSelectFront(false)
-            }
+        if (vertical) {
+            Column(Modifier.selectableGroup()) { tabs(Modifier.fillMaxWidth().heightIn(min = 104.dp)) }
+        } else {
+            Row(Modifier.selectableGroup()) { tabs(Modifier.weight(1f)) }
         }
     }
 }
