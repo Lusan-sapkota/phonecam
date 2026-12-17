@@ -22,6 +22,8 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 
 class MainActivity : ComponentActivity() {
     private var cameraAllowed by mutableStateOf(false)
+    private var developerOptions by mutableStateOf(false)
+    private var usbDebugging by mutableStateOf(false)
 
     private val requestPermissions =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
@@ -58,9 +60,12 @@ class MainActivity : ComponentActivity() {
             PhoneCamTheme {
                 if (cameraAllowed) {
                     var front by rememberSaveable { mutableStateOf(!hasBack) }
-                    LifecycleStartEffect(front) {
-                        showCameraNotification(this@MainActivity, front)
-                        onStopOrDispose { hideCameraNotification(this@MainActivity) }
+                    var wifi by rememberSaveable { mutableStateOf(true) }
+                    if (wifi || usbDebugging) {
+                        LifecycleStartEffect(front) {
+                            showCameraNotification(this@MainActivity, front)
+                            onStopOrDispose { hideCameraNotification(this@MainActivity) }
+                        }
                     }
                     CameraScreen(
                         controller = controller,
@@ -69,6 +74,10 @@ class MainActivity : ComponentActivity() {
                         hasFront = hasFront,
                         hasBack = hasBack,
                         onSelectFront = { front = it },
+                        wifi = wifi,
+                        onSelectWifi = { wifi = it },
+                        usbDebugging = usbDebugging,
+                        developerOptions = developerOptions,
                     )
                 } else {
                     PermissionScreen(
@@ -90,5 +99,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         cameraAllowed =
             checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        developerOptions =
+            Settings.Global.getInt(contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+        usbDebugging = Settings.Global.getInt(contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
     }
 }

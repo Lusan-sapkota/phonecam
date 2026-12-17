@@ -26,6 +26,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,8 +38,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 
@@ -45,8 +49,23 @@ import androidx.compose.ui.viewinterop.AndroidView
 fun PermissionScreen(onAllow: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(bottom = 12.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(32.dp)),
+            Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_notification),
+                contentDescription = null,
+                modifier = Modifier.fillMaxHeight(0.5f).aspectRatio(1f),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
         Text(
             stringResource(R.string.permission_title),
             style = MaterialTheme.typography.displaySmall,
@@ -72,21 +91,52 @@ fun CameraScreen(
     hasFront: Boolean,
     hasBack: Boolean,
     onSelectFront: (Boolean) -> Unit,
+    wifi: Boolean,
+    onSelectWifi: (Boolean) -> Unit,
+    usbDebugging: Boolean,
+    developerOptions: Boolean,
 ) {
     val front = selector == CameraSelector.DEFAULT_FRONT_CAMERA
     val screen = Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)
+    val viewfinder = @Composable { ratio: Float ->
+        val showGuide = !wifi && !usbDebugging
+        Box(if (showGuide) Modifier.fillMaxSize() else Modifier.aspectRatio(ratio)) {
+            if (showGuide) UsbGuide(developerOptions) else CameraPreview(controller, selector)
+            if (!wifi && usbDebugging) {
+                Text(
+                    stringResource(R.string.usb_plug_hint),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(16.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            FilledTonalIconButton(
+                onClick = { onSelectWifi(!wifi) },
+                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+            ) {
+                Icon(
+                    painterResource(if (wifi) R.drawable.ic_usb else R.drawable.ic_wifi),
+                    stringResource(if (wifi) R.string.switch_to_usb else R.string.switch_to_wifi),
+                )
+            }
+        }
+    }
 
     if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
         Row(screen, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
-                CameraPreview(controller, selector, 16f / 9f)
+                viewfinder(16f / 9f)
             }
             CameraTabs(front, hasFront, hasBack, onSelectFront, Modifier.width(200.dp))
         }
     } else {
         Column(screen, Arrangement.spacedBy(16.dp)) {
             Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-                CameraPreview(controller, selector, 9f / 16f)
+                viewfinder(9f / 16f)
             }
             CameraTabs(front, hasFront, hasBack, onSelectFront, Modifier.fillMaxWidth())
         }
@@ -94,9 +144,9 @@ fun CameraScreen(
 }
 
 @Composable
-private fun CameraPreview(controller: CameraController, selector: CameraSelector, ratio: Float) {
+private fun CameraPreview(controller: CameraController, selector: CameraSelector) {
     AndroidView(
-        modifier = Modifier.aspectRatio(ratio).clip(RoundedCornerShape(32.dp)),
+        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(32.dp)),
         factory = { context ->
             PreviewView(context).apply {
                 // The default SurfaceView ignores the rounded corners.
