@@ -16,25 +16,10 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.view.LifecycleCameraController
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-
-private val PhoneCamColors = darkColorScheme(
-    primary = Color(0xFFF1F4FA),
-    onPrimary = Color.Black,
-    surface = Color.Black,
-    onSurface = Color(0xFFF1F4FA),
-    onSurfaceVariant = Color(0xFFA3ABBA),
-    surfaceContainer = Color(0xFF1E222B),
-)
 
 class MainActivity : ComponentActivity() {
     private var cameraAllowed by mutableStateOf(false)
@@ -73,23 +58,21 @@ class MainActivity : ComponentActivity() {
         val hasBack = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA)
 
         setContent {
-            MaterialTheme(colorScheme = PhoneCamColors) {
-                Surface(Modifier.fillMaxSize()) {
-                    if (cameraAllowed) {
-                        var front by rememberSaveable { mutableStateOf(!hasBack) }
-                        CameraScreen(
-                            controller = controller,
-                            selector = if (front) CameraSelector.DEFAULT_FRONT_CAMERA
-                            else CameraSelector.DEFAULT_BACK_CAMERA,
-                            hasFront = hasFront,
-                            hasBack = hasBack,
-                            onSelectFront = { front = it },
-                        )
-                    } else {
-                        PermissionScreen(
-                            onAllow = { requestCamera.launch(Manifest.permission.CAMERA) },
-                        )
-                    }
+            PhoneCamTheme {
+                if (cameraAllowed) {
+                    var front by rememberSaveable { mutableStateOf(!hasBack) }
+                    CameraScreen(
+                        controller = controller,
+                        selector = if (front) CameraSelector.DEFAULT_FRONT_CAMERA
+                        else CameraSelector.DEFAULT_BACK_CAMERA,
+                        hasFront = hasFront,
+                        hasBack = hasBack,
+                        onSelectFront = { front = it },
+                    )
+                } else {
+                    PermissionScreen(
+                        onAllow = { requestCamera.launch(Manifest.permission.CAMERA) },
+                    )
                 }
             }
         }

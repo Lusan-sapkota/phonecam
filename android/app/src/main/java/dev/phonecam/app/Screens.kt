@@ -67,7 +67,7 @@ fun PermissionScreen(onAllow: () -> Unit) {
 
 @Composable
 fun CameraScreen(
-    controller: CameraController,
+    controller: CameraController?,
     selector: CameraSelector,
     hasFront: Boolean,
     hasBack: Boolean,
@@ -79,14 +79,14 @@ fun CameraScreen(
     if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
         Row(screen, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
-                Preview(controller, selector, 16f / 9f)
+                CameraPreview(controller, selector, 16f / 9f)
             }
             CameraTabs(front, hasFront, hasBack, onSelectFront, Modifier.width(200.dp))
         }
     } else {
         Column(screen, Arrangement.spacedBy(16.dp)) {
             Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-                Preview(controller, selector, 9f / 16f)
+                CameraPreview(controller, selector, 9f / 16f)
             }
             CameraTabs(front, hasFront, hasBack, onSelectFront, Modifier.fillMaxWidth())
         }
@@ -94,9 +94,14 @@ fun CameraScreen(
 }
 
 @Composable
-private fun Preview(controller: CameraController, selector: CameraSelector, ratio: Float) {
+private fun CameraPreview(controller: CameraController?, selector: CameraSelector, ratio: Float) {
+    val modifier = Modifier.aspectRatio(ratio).clip(RoundedCornerShape(32.dp))
+    if (controller == null) {
+        Box(modifier.background(MaterialTheme.colorScheme.surfaceContainer))
+        return
+    }
     AndroidView(
-        modifier = Modifier.aspectRatio(ratio).clip(RoundedCornerShape(32.dp)),
+        modifier = modifier,
         factory = { context ->
             PreviewView(context).apply {
                 // The default SurfaceView ignores the rounded corners.
