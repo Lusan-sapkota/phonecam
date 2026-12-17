@@ -21,4 +21,15 @@
     <string name="notification_channel">Camera in use</string>
     <string name="front_in_use">Front camera in use</string>
     <string name="back_in_use">Back camera in use</string>
+    <string name="about_title">About PhoneCam</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_body">Use this phone as a webcam on your Linux laptop.</string>
+    <string name="about_website_title">Website</string>
+    <string name="about_website">phonecam.lusansapkota.com.np</string>
+    <string name="about_author_title">Made by</string>
+    <string name="about_author">Lusan Sapkota</string>
+    <string name="about_license_title">License</string>
+    <string name="about_license">GNU GPL v3, free software with no warranty</string>
+    <string name="about_libraries_title">Built with</string>
+    <string name="about_libraries">Kotlin, Jetpack Compose, CameraX and AndroidX, under the Apache License 2.0</string>
 </resources>
