@@ -11,10 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.camera.core.CameraSelector
-import androidx.camera.core.resolutionselector.AspectRatioStrategy
-import androidx.camera.core.resolutionselector.ResolutionSelector
-import androidx.camera.view.LifecycleCameraController
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +26,6 @@ class MainActivity : ComponentActivity() {
     private var usbDebugging by mutableStateOf(false)
     private var effects by mutableStateOf(Effects())
     private var customVersion by mutableIntStateOf(0)
-    private val processor by lazy { EffectProcessor(this) }
 
     private val pickPhoto = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) return@registerForActivityResult
@@ -57,17 +53,6 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-    private val controller by lazy {
-        LifecycleCameraController(this).apply {
-            setEnabledUseCases(0)
-            setEffects(setOf(PhoneCamEffect(processor)))
-            previewResolutionSelector = ResolutionSelector.Builder()
-                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
-                .build()
-            bindToLifecycle(this@MainActivity)
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -82,15 +67,16 @@ class MainActivity : ComponentActivity() {
                     var front by remember { mutableStateOf(prefs.getBoolean("front", !hasBack)) }
                     var wifi by remember { mutableStateOf(prefs.getBoolean("wifi", true)) }
                     if (wifi || usbDebugging) {
+                        // Restarts after the notification's Stop once the app is opened again.
                         LifecycleStartEffect(front) {
-                            showCameraNotification(this@MainActivity, front)
-                            onStopOrDispose { hideCameraNotification(this@MainActivity) }
+                            CameraService.start(this@MainActivity, front)
+                            onStopOrDispose {}
                         }
+                    } else {
+                        LaunchedEffect(Unit) { CameraService.stop(this@MainActivity) }
                     }
                     CameraScreen(
-                        controller = controller,
-                        selector = if (front) CameraSelector.DEFAULT_FRONT_CAMERA
-                        else CameraSelector.DEFAULT_BACK_CAMERA,
+                        front = front,
                         hasFront = hasFront,
                         hasBack = hasBack,
                         onSelectFront = {
@@ -131,15 +117,11 @@ class MainActivity : ComponentActivity() {
         val old = effects
         effects = new
         saveEffects(this, new)
+        val processor = effectProcessor(this)
         processor.effects = new
         if (reloadBackground || new.mode != old.mode || new.background != old.background) {
             thread { processor.setBackground(backgroundBitmap(this, new)) }
         }
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        processor.release()
     }
 
     override fun onResume() {

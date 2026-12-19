@@ -1,8 +1,6 @@
 package com.lusansapkota.phonecam
 
 import android.content.res.Configuration
-import androidx.camera.core.CameraSelector
-import androidx.camera.view.CameraController
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -33,8 +31,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -89,8 +90,7 @@ fun PermissionScreen(onAllow: () -> Unit) {
 
 @Composable
 fun CameraScreen(
-    controller: CameraController,
-    selector: CameraSelector,
+    front: Boolean,
     hasFront: Boolean,
     hasBack: Boolean,
     onSelectFront: (Boolean) -> Unit,
@@ -107,12 +107,11 @@ fun CameraScreen(
     if (showEffects) {
         EffectsSheet(effects, onEffectsChange, customVersion, onPickPhoto) { showEffects = false }
     }
-    val front = selector == CameraSelector.DEFAULT_FRONT_CAMERA
     val screen = Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)
     val viewfinder = @Composable { ratio: Float ->
         val showGuide = !wifi && !usbDebugging
         Box(if (showGuide) Modifier.fillMaxSize() else Modifier.aspectRatio(ratio)) {
-            if (showGuide) UsbGuide(developerOptions) else CameraPreview(controller, selector)
+            if (showGuide) UsbGuide(developerOptions) else CameraPreview()
             if (!wifi && usbDebugging) {
                 Text(
                     stringResource(R.string.usb_plug_hint),
@@ -163,18 +162,16 @@ fun CameraScreen(
 }
 
 @Composable
-private fun CameraPreview(controller: CameraController, selector: CameraSelector) {
-    AndroidView(
-        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(32.dp)),
-        factory = { context ->
-            PreviewView(context).apply {
-                // The default SurfaceView ignores the rounded corners.
-                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                this.controller = controller
-            }
-        },
-        update = { controller.cameraSelector = selector },
-    )
+private fun CameraPreview() {
+    val context = LocalContext.current
+    // The default SurfaceView ignores the rounded corners.
+    val view = remember { PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
+    // Detach while hidden so the service never holds on to this screen.
+    LifecycleStartEffect(view) {
+        CameraService.preview.surfaceProvider = view.surfaceProvider
+        onStopOrDispose { CameraService.preview.surfaceProvider = null }
+    }
+    AndroidView(modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(32.dp)), factory = { view })
 }
 
 @Composable

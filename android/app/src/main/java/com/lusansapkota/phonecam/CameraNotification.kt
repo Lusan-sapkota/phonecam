@@ -5,13 +5,13 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.graphics.drawable.Icon
 
 private const val CHANNEL_ID = "camera_in_use"
-private const val NOTIFICATION_ID = 1
 
-fun showCameraNotification(context: Context, front: Boolean) {
-    val manager = context.getSystemService(NotificationManager::class.java)
-    manager.createNotificationChannel(
+fun cameraNotification(context: Context, front: Boolean): Notification {
+    context.getSystemService(NotificationManager::class.java).createNotificationChannel(
         NotificationChannel(
             CHANNEL_ID,
             context.getString(R.string.notification_channel),
@@ -24,19 +24,23 @@ fun showCameraNotification(context: Context, front: Boolean) {
         context.packageManager.getLaunchIntentForPackage(context.packageName),
         PendingIntent.FLAG_IMMUTABLE,
     )
-    manager.notify(
-        NOTIFICATION_ID,
-        Notification.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(
-                context.getString(if (front) R.string.front_in_use else R.string.back_in_use)
-            )
-            .setContentIntent(openApp)
-            .setOngoing(true)
-            .build(),
+    val stop = PendingIntent.getService(
+        context,
+        0,
+        Intent(context, CameraService::class.java).setAction(CameraService.ACTION_STOP),
+        PendingIntent.FLAG_IMMUTABLE,
     )
-}
-
-fun hideCameraNotification(context: Context) {
-    context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
+    return Notification.Builder(context, CHANNEL_ID)
+        .setSmallIcon(R.drawable.ic_notification)
+        .setContentTitle(context.getString(if (front) R.string.front_in_use else R.string.back_in_use))
+        .setContentIntent(openApp)
+        .addAction(
+            Notification.Action.Builder(
+                Icon.createWithResource(context, R.drawable.ic_notification),
+                context.getString(R.string.stop),
+                stop,
+            ).build()
+        )
+        .setOngoing(true)
+        .build()
 }

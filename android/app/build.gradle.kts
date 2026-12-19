@@ -47,7 +47,8 @@ android {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a")
+            // -Pabis=arm64-v8a,x86_64 adds the emulator chip for test builds
+            include(*(findProperty("abis") as String? ?: "arm64-v8a,armeabi-v7a").split(",").toTypedArray())
             isUniversalApk = true
         }
     }
@@ -82,6 +83,7 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
+    implementation("androidx.lifecycle:lifecycle-service:2.9.1")
 
     implementation("com.google.ai.edge.litert:litert:2.5.0")
 }

@@ -1,0 +1,10 @@
+[Unit]
+Description=PhoneCam, use your phone as a webcam
+
+[Service]
+ExecStart=/usr/bin/phonecam daemon
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
