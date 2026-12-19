@@ -23,6 +23,8 @@ pub struct Status {
     pub size: Option<(i32, i32)>,
     /// "Front" or "Back", sent by the phone once the stream header exists (milestone 3)
     pub camera: Option<String>,
+    /// the phone's settings as it describes them, one control per line, see the phone's describeControls()
+    pub controls: Vec<String>,
     pub logs: VecDeque<String>,
 }
 
@@ -41,6 +43,9 @@ impl Status {
         if let Some((w, h)) = self.size {
             s += &format!("size {w}x{h}\n");
         }
+        for c in &self.controls {
+            s += &format!("control {c}\n");
+        }
         for l in &self.logs {
             s += &format!("log {l}\n");
         }
@@ -57,6 +62,7 @@ impl Status {
                 "camera" => st.camera = Some(val.into()),
                 "pairing" => st.pairing = val.split_once('|').map(|(n, c)| (n.into(), c.into())),
                 "log" => st.logs.push_back(val.into()),
+                "control" => st.controls.push(val.into()),
                 _ => {}
             }
         }
@@ -73,9 +79,53 @@ pub fn socket_path() -> PathBuf {
 pub fn fetch() -> Option<Status> {
     let mut s = UnixStream::connect(socket_path()).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(1))).ok()?;
+    s.shutdown(std::net::Shutdown::Write).ok()?;
     let mut text = String::new();
     s.read_to_string(&mut text).ok()?;
     Some(Status::from_text(&text))
+}
+
+/// Tells the daemon `allow` or `deny` for a phone waiting to pair, or `react <name>`, from the window.
+pub fn command(cmd: &str) {
+    if let Ok(mut s) = UnixStream::connect(socket_path()) {
+        let _ = s.write_all(format!("{cmd}\n").as_bytes());
+        let _ = s.shutdown(std::net::Shutdown::Write);
+        let _ = s.read_to_end(&mut Vec::new());
+    }
+}
+
+/// What the phone can draw over the picture; the phone ignores names it does not know.
+/// Name and icon of each reaction; icons are Noto Color Emoji, the same art the phone shows.
+pub const REACTIONS: [(&str, &[u8]); 8] = [
+    ("like", include_bytes!("../assets/reactions/like.png")),
+    ("dislike", include_bytes!("../assets/reactions/dislike.png")),
+    ("love", include_bytes!("../assets/reactions/love.png")),
+    ("balloons", include_bytes!("../assets/reactions/balloons.png")),
+    ("confetti", include_bytes!("../assets/reactions/confetti.png")),
+    ("fireworks", include_bytes!("../assets/reactions/fireworks.png")),
+    ("rain", include_bytes!("../assets/reactions/rain.png")),
+    ("lasers", include_bytes!("../assets/reactions/lasers.png")),
+];
+
+/// Floats a reaction over the live picture. Does nothing while no phone is live.
+pub fn react(name: &str) {
+    if REACTIONS.iter().any(|(n, _)| *n == name) {
+        to_phone(format!("REACT {name}"));
+    }
+}
+
+/// Changes one of the phone's settings; the phone checks the value itself.
+pub fn set_control(key: &str, value: &str) {
+    let clean = |s: &str| !s.is_empty() && s.len() <= 40 && s.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+    if clean(key) && clean(value) {
+        to_phone(format!("SET {key} {value}"));
+    }
+}
+
+fn to_phone(line: String) {
+    if let Some(tx) = OUTBOX.lock().unwrap().as_ref() {
+        let _ = tx.send(line);
+    }
 }
 
 pub type Shared = Arc<Mutex<Status>>;
@@ -114,6 +164,25 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         for mut conn in status_listener.incoming().flatten() {
             let text = st.lock().unwrap().to_text();
             let _ = conn.write_all(text.as_bytes());
+            // a client may then say allow or deny; the socket sits in the user's private runtime folder
+            let _ = conn.set_read_timeout(Some(Duration::from_secs(1)));
+            let mut said = String::new();
+            let _ = (&conn).take(128).read_to_string(&mut said);
+            let answer = match said.trim() {
+                "allow" => true,
+                "deny" => false,
+                other => {
+                    if let Some(name) = other.strip_prefix("react ") {
+                        react(name);
+                    } else if let Some((key, value)) = other.strip_prefix("set ").and_then(|kv| kv.split_once(' ')) {
+                        set_control(key, value);
+                    }
+                    continue;
+                }
+            };
+            if let Some(tx) = PAIR_ANSWER.lock().unwrap().as_ref() {
+                let _ = tx.send(answer);
+            }
         }
     });
 
@@ -154,6 +223,11 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// Lines for the live phone: reactions and setting changes.
+static OUTBOX: Mutex<Option<std::sync::mpsc::Sender<String>>> = Mutex::new(None);
+
+static PAIR_ANSWER: Mutex<Option<std::sync::mpsc::Sender<bool>>> = Mutex::new(None);
+
 static CLAIMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Phone Cam is one camera, so one phone at a time holds it; dropping this frees it and clears the status.
@@ -172,6 +246,7 @@ impl Drop for Claim<'_> {
         st.pairing = None;
         st.size = None;
         st.camera = None;
+        st.controls.clear();
         drop(st);
         (self.1)();
         CLAIMED.store(false, std::sync::atomic::Ordering::SeqCst);
@@ -237,7 +312,12 @@ fn serve(
         log(state, format!("{name} wants to connect, code {code}"));
         state.lock().unwrap().pairing = Some((name.into(), code.clone()));
         refresh();
-        let allowed = crate::link::ask_to_pair(name, &code);
+        // the notification and the window's buttons both answer here, whichever comes first
+        let (tx, rx) = std::sync::mpsc::channel();
+        *PAIR_ANSWER.lock().unwrap() = Some(tx.clone());
+        crate::link::ask_to_pair(name, &code, tx);
+        let allowed = rx.recv_timeout(Duration::from_secs(60)).unwrap_or(false);
+        *PAIR_ANSWER.lock().unwrap() = None;
         state.lock().unwrap().pairing = None;
         refresh();
         if !allowed {
@@ -264,7 +344,22 @@ fn serve(
     stream_video(s, state)
 }
 
-fn stream_video(mut stream: Tls, state: &Shared) -> Result<(), Box<dyn Error>> {
+/// The decoder feeding Phone Cam. It outlives a phone's connection, see [park].
+struct Output {
+    pipeline: gst::Pipeline,
+    src: gstreamer_app::AppSrc,
+    sink_pad: gst::Pad,
+    bus: gst::Bus,
+    dev: PathBuf,
+}
+
+static PARKED: Mutex<Option<(Output, std::time::Instant)>> = Mutex::new(None);
+const KEEP_OPEN: Duration = Duration::from_secs(15);
+
+fn open_output() -> Result<Output, Box<dyn Error>> {
+    if let Some((out, _)) = PARKED.lock().unwrap().take() {
+        return Ok(out);
+    }
     let dev = crate::checks::phone_cam_device().ok_or("Phone Cam is turned off. Open the PhoneCam window to fix it.")?;
     let pipeline = gst::parse::launch(&format!(
         "appsrc name=src is-live=true do-timestamp=true format=time caps=video/x-h264,stream-format=byte-stream \
@@ -277,6 +372,30 @@ fn stream_video(mut stream: Tls, state: &Shared) -> Result<(), Box<dyn Error>> {
     let sink_pad = pipeline.by_name("sink").unwrap().static_pad("sink").unwrap();
     let bus = pipeline.bus().unwrap();
     pipeline.set_state(gst::State::Playing)?;
+    Ok(Output { pipeline, src, sink_pad, bus, dev })
+}
+
+/// Keeps Phone Cam open for a while after the phone drops, so a call app does not turn the camera off
+/// when the phone reconnects after a Wi-Fi hiccup; it shows the last frame meanwhile.
+fn park(out: Output) {
+    *PARKED.lock().unwrap() = Some((out, std::time::Instant::now()));
+    std::thread::spawn(|| {
+        std::thread::sleep(KEEP_OPEN);
+        let mut parked = PARKED.lock().unwrap();
+        if parked.as_ref().is_some_and(|(_, at)| at.elapsed() >= KEEP_OPEN)
+            && let Some((out, _)) = parked.take()
+        {
+            let _ = out.pipeline.set_state(gst::State::Null);
+        }
+    });
+}
+
+fn stream_video(mut stream: Tls, state: &Shared) -> Result<(), Box<dyn Error>> {
+    let out = open_output()?;
+    let Output { src, sink_pad, bus, dev, .. } = &out;
+    let mut broken = false;
+    let (outbox, to_send) = std::sync::mpsc::channel::<String>();
+    *OUTBOX.lock().unwrap() = Some(outbox);
 
     let result = (|| -> Result<(), Box<dyn Error>> {
         loop {
@@ -303,10 +422,16 @@ fn stream_video(mut stream: Tls, state: &Shared) -> Result<(), Box<dyn Error>> {
                     src.push_buffer(gst::Buffer::from_slice(payload))?;
                 }
                 2 => state.lock().unwrap().camera = Some(String::from_utf8_lossy(&payload).into_owned()),
+                3 => state.lock().unwrap().controls = String::from_utf8_lossy(&payload).lines().map(String::from).collect(),
                 _ => {}
+            }
+            // frames arrive many times a second, so a reaction or setting goes out almost at once
+            while let Ok(line) = to_send.try_recv() {
+                send(&mut stream, &line)?;
             }
             while let Some(msg) = bus.pop() {
                 if let gst::MessageView::Error(err) = msg.view() {
+                    broken = true;
                     return Err(err.error().to_string().into());
                 }
             }
@@ -319,7 +444,12 @@ fn stream_video(mut stream: Tls, state: &Shared) -> Result<(), Box<dyn Error>> {
             }
         }
     })();
-    pipeline.set_state(gst::State::Null)?;
+    *OUTBOX.lock().unwrap() = None;
+    if broken {
+        out.pipeline.set_state(gst::State::Null)?;
+    } else {
+        park(out);
+    }
     result
 }
 
@@ -334,6 +464,7 @@ mod tests {
             pairing: Some(("Pixel 8".into(), "482 193".into())),
             size: Some((1920, 1080)),
             camera: Some("Back".into()),
+            controls: vec!["zoom\tslider\tZoom\t1.0\t1.0;8.0".into(), "\tsection\tEffects\t\t".into()],
             logs: ["12:00:00  a b".to_string(), "x".into()].into(),
         };
         assert_eq!(Status::from_text(&st.to_text()), st);

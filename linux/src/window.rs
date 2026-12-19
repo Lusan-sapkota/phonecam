@@ -76,7 +76,15 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                 egui::ColorImage::from_rgba_unmultiplied([icon.width as usize, icon.height as usize], &icon.rgba),
                 Default::default(),
             );
-            Ok(Box::new(App::new(logo, bus)))
+            let reactions = daemon::REACTIONS
+                .iter()
+                .filter_map(|(name, png)| {
+                    let i = eframe::icon_data::from_png_bytes(png).ok()?;
+                    let image = egui::ColorImage::from_rgba_unmultiplied([i.width as usize, i.height as usize], &i.rgba);
+                    Some(cc.egui_ctx.load_texture(*name, image, Default::default()))
+                })
+                .collect();
+            Ok(Box::new(App::new(logo, reactions, bus)))
         }),
     )?;
     Ok(())
@@ -84,6 +92,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
 
 struct App {
     logo: egui::TextureHandle,
+    reactions: Vec<egui::TextureHandle>,
     bus: Option<zbus::blocking::Connection>,
     page: Page,
     copied: Option<Instant>,
@@ -93,12 +102,19 @@ struct App {
     fixing: Option<mpsc::Receiver<Option<String>>>,
     fix_error: Option<String>,
     paired: Vec<(String, String)>,
+    /// fingerprint and name of the phone waiting for "Remove" to be confirmed
+    confirm_remove: Option<(String, String)>,
+    /// values just set here, shown until the phone confirms them so a click never seems to bounce back
+    pending: std::collections::HashMap<String, (String, Instant)>,
+    last_sent: Instant,
+    last_checks: Instant,
 }
 
 impl App {
-    fn new(logo: egui::TextureHandle, bus: Option<zbus::blocking::Connection>) -> Self {
+    fn new(logo: egui::TextureHandle, reactions: Vec<egui::TextureHandle>, bus: Option<zbus::blocking::Connection>) -> Self {
         Self {
             logo,
+            reactions,
             bus,
             page: Page::Home,
             copied: None,
@@ -108,6 +124,10 @@ impl App {
             fixing: None,
             fix_error: None,
             paired: crate::link::paired(),
+            confirm_remove: None,
+            pending: Default::default(),
+            last_sent: Instant::now(),
+            last_checks: Instant::now(),
         }
     }
 
@@ -118,11 +138,16 @@ impl App {
 
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if self.last_poll.elapsed() >= Duration::from_secs(1) {
+        // quicker while live, so a change made on the phone shows up here quickly
+        let live = self.status.as_ref().is_some_and(|s| s.phone.is_some());
+        if self.last_poll.elapsed() >= Duration::from_millis(if live { 400 } else { 1000 }) {
             self.status = daemon::fetch();
+            self.last_poll = Instant::now();
+        }
+        if self.last_checks.elapsed() >= Duration::from_secs(1) {
             self.checks = checks::run();
             self.paired = crate::link::paired();
-            self.last_poll = Instant::now();
+            self.last_checks = Instant::now();
             if let Some(t) = self.bus.as_ref().and_then(system_theme) {
                 ctx.set_theme(t);
             }
@@ -134,7 +159,7 @@ impl eframe::App for App {
             self.fixing = None;
             self.checks = checks::run();
         }
-        ctx.request_repaint_after(Duration::from_secs(1));
+        ctx.request_repaint_after(Duration::from_millis(if live { 400 } else { 1000 }));
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -145,7 +170,11 @@ impl eframe::App for App {
                 self.header(ui, &p);
                 ui.add_space(22.0);
                 match self.page {
-                    Page::Home => self.home(ui, &p),
+                    Page::Home => {
+                        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                            egui::Frame::NONE.inner_margin(Margin { right: 12, ..Margin::ZERO }).show(ui, |ui| self.home(ui, &p));
+                        });
+                    }
                     Page::Activity => self.activity(ui, &p),
                     Page::About => about(ui, &p, &self.logo),
                 }
@@ -187,32 +216,55 @@ impl App {
         let (state, title, hint) = match (&self.status, &pairing) {
             (None, _) => (Stage::Stopped, "Service stopped".into(), "Log out and back in to start PhoneCam.".into()),
             (Some(_), Some((name, code))) => {
-                (Stage::Waiting, format!("Allow {name}?"), format!("Use the notification. The phone should show {code}."))
+                (Stage::Waiting, format!("Allow {name}?"), format!("Allow only if the phone shows {code}."))
             }
-            (Some(_), None) if streaming => (Stage::Live, "Live on Phone Cam".into(), "Pick \"Phone Cam\" as the camera in any app.".into()),
+            (Some(s), None) if streaming => {
+                let phone = s.phone.as_ref().map_or("Your phone", |(_, n)| n.as_str());
+                (Stage::Live, phone.to_string(), "Pick Phone Cam as camera in any app.".into())
+            }
             (Some(_), None) => (Stage::Waiting, "Waiting for your phone".into(), "Open PhoneCam on the phone and pick a camera.".into()),
         };
-        stage(ui, p, state, &title, &hint);
-        ui.add_space(14.0);
-
         let s = self.status.clone().unwrap_or_default();
         let dash = || "—".to_string();
         let ready = self.phone_cam_ready();
-        let tiles = [
+        let facts = [
             ("CONNECTION", s.phone.as_ref().map(|(m, _)| m.clone()).unwrap_or_else(dash), None),
             ("CAMERA", s.camera.clone().unwrap_or_else(dash), None),
-            ("QUALITY", s.size.map(|(_, h)| format!("{h}p")).unwrap_or_else(dash), None),
+            ("QUALITY", s.size.map(|(w, h)| format!("{}p", w.min(h))).unwrap_or_else(dash), None),
             ("PHONE CAM", if ready { "Ready" } else { "Off" }.to_string(), Some(if ready { GREEN } else { RED })),
         ];
-        let gap = 10.0;
-        let w = (ui.available_width() - gap * 3.0) / 4.0;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = gap;
-            for (label, value, accent) in tiles {
-                tile(ui, p, w, label, &value, accent);
+        let rect = stage(ui, p, state, &title, &hint, &facts, if streaming { 84.0 } else { 0.0 });
+        if streaming {
+            let padding = std::mem::replace(&mut ui.spacing_mut().button_padding, Vec2::ZERO);
+            let (size, gap) = (32.0, 6.0);
+            let top = rect.center().y - (4.0 * size + 3.0 * gap) / 2.0;
+            for (i, ((name, _), icon)) in daemon::REACTIONS.iter().zip(&self.reactions).enumerate() {
+                let x = rect.right() - 18.0 - size - (1 - i % 2) as f32 * (size + gap);
+                let at = Rect::from_min_size(Pos2::new(x, top + (i / 2) as f32 * (size + gap)), Vec2::splat(size));
+                let button = egui::Button::image(egui::Image::new(icon).fit_to_exact_size(Vec2::splat(19.0))).corner_radius(CornerRadius::same(255));
+                if ui.put(at, button).on_hover_text(crate::tray::capitalize(name)).clicked() {
+                    daemon::command(&format!("react {name}"));
+                }
             }
-        });
-
+            ui.spacing_mut().button_padding = padding;
+        }
+        ui.add_space(10.0);
+        if pairing.is_some() {
+            ui.add_space(10.0);
+            ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), Layout::centered_and_justified(egui::Direction::LeftToRight), |ui| {
+                ui.horizontal(|ui| {
+                    ui.add_space((ui.available_width() - 170.0).max(0.0) / 2.0);
+                    if ui.add(accent_button("Allow")).clicked() {
+                        daemon::command("allow");
+                        self.status = daemon::fetch();
+                    }
+                    if ui.add(egui::Button::new(RichText::new("Deny").color(p.muted)).corner_radius(CornerRadius::same(255))).clicked() {
+                        daemon::command("deny");
+                        self.status = daemon::fetch();
+                    }
+                });
+            });
+        }
         let problems: Vec<_> = self.checks.iter().filter(|c| c.problem.is_some()).collect();
         if !problems.is_empty() || self.fix_error.is_some() {
             ui.add_space(14.0);
@@ -252,6 +304,8 @@ impl App {
             ui.label(RichText::new(e).color(RED));
         }
 
+        self.controls(ui, p);
+
         if !self.paired.is_empty() {
             ui.add_space(14.0);
             ui.label(RichText::new("PAIRED PHONES").font(bold(10.5)).color(p.muted));
@@ -265,16 +319,107 @@ impl App {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             let button = egui::Button::new(RichText::new("Remove").color(p.muted)).frame(false);
                             if ui.add(button).on_hover_text("It will need Allow again next time").clicked() {
-                                remove = Some(fp.clone());
+                                remove = Some((fp.clone(), name.clone()));
                             }
                         });
                     });
                 });
                 ui.add_space(6.0);
             }
-            if let Some(fp) = remove {
-                let _ = crate::link::remove_paired(&fp);
-                self.paired = crate::link::paired();
+            if remove.is_some() {
+                self.confirm_remove = remove;
+            }
+        }
+        if let Some((fp, name)) = self.confirm_remove.clone() {
+            let modal = egui::Modal::new(egui::Id::new("confirm_remove")).show(ui.ctx(), |ui| {
+                ui.set_width(320.0);
+                ui.label(RichText::new(format!("Remove {name}?")).font(bold(16.0)).color(p.text));
+                ui.add_space(6.0);
+                ui.label(RichText::new("It can still connect later, after you allow it again.").color(p.muted));
+                ui.add_space(14.0);
+                ui.horizontal(|ui| {
+                    if ui.add(accent_button("Remove")).clicked() {
+                        let _ = crate::link::remove_paired(&fp);
+                        self.paired = crate::link::paired();
+                        self.confirm_remove = None;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        self.confirm_remove = None;
+                    }
+                });
+            });
+            if modal.should_close() {
+                self.confirm_remove = None;
+            }
+        }
+    }
+
+    /// The live phone's settings, drawn from the list it sends; each change goes straight back to the phone.
+    fn controls(&mut self, ui: &mut egui::Ui, p: &Palette) {
+        let lines = self.status.as_ref().map(|s| s.controls.clone()).unwrap_or_default();
+        if lines.is_empty() {
+            return;
+        }
+        self.pending.retain(|_, (_, at)| at.elapsed() < Duration::from_millis(2500));
+        let mut set: Option<(String, String, bool)> = None;
+        let mut sections: Vec<(&str, Vec<[&str; 5]>)> = Vec::new();
+        for line in &lines {
+            let f: Vec<&str> = line.split('\t').collect();
+            let Ok(row) = <[&str; 5]>::try_from(f) else { continue };
+            if row[1] == "section" {
+                sections.push((row[2], Vec::new()));
+            } else if let Some((_, rows)) = sections.last_mut() {
+                rows.push(row);
+            }
+        }
+        for (title, rows) in &sections {
+            ui.add_space(14.0);
+            ui.label(RichText::new(title.to_uppercase()).font(bold(10.5)).color(p.muted));
+            ui.add_space(4.0);
+            egui::Frame::NONE.fill(p.card).corner_radius(14).inner_margin(Margin::symmetric(16, 6)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                for (i, [key, kind, label, value, options]) in rows.iter().copied().enumerate() {
+                    if i > 0 {
+                        let y = ui.cursor().top();
+                        ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, p.bg));
+                    }
+                    let value = self.pending.get(key).map(|(v, _)| v.as_str()).unwrap_or(value);
+                    ui.allocate_ui_with_layout(vec2(ui.available_width(), 44.0), Layout::left_to_right(Align::Center), |ui| {
+                        ui.label(RichText::new(label).color(p.text));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| match kind {
+                            "toggle" => {
+                                let mut on = value == "1";
+                                if toggle(ui, &mut on).clicked() {
+                                    set = Some((key.into(), if on { "1" } else { "0" }.into(), true));
+                                }
+                            }
+                            "choice" => {
+                                let opts: Vec<(&str, &str)> = options.split(';').filter_map(|o| o.split_once('=')).collect();
+                                if let Some(v) = choice(ui, p, key, &opts, value) {
+                                    set = Some((key.into(), v, true));
+                                }
+                            }
+                            "slider" => {
+                                let (lo, hi) = options.split_once(';').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))).unwrap_or((0.0, 1.0));
+                                let mut v: f32 = value.parse().unwrap_or(lo);
+                                ui.spacing_mut().slider_width = 200.0;
+                                let r = ui.add(egui::Slider::new(&mut v, lo..=hi).show_value(false));
+                                if r.changed() || r.drag_stopped() {
+                                    // while dragging, about ten updates a second are plenty for the phone
+                                    set = Some((key.into(), format!("{v:.2}"), r.drag_stopped() || !r.dragged()));
+                                }
+                            }
+                            _ => {}
+                        });
+                    });
+                }
+            });
+        }
+        if let Some((key, value, now)) = set {
+            self.pending.insert(key.clone(), (value.clone(), Instant::now()));
+            if now || self.last_sent.elapsed() >= Duration::from_millis(100) {
+                daemon::command(&format!("set {key} {value}"));
+                self.last_sent = Instant::now();
             }
         }
     }
@@ -407,66 +552,60 @@ enum Stage {
     Stopped,
 }
 
-fn stage(ui: &mut egui::Ui, p: &Palette, state: Stage, title: &str, hint: &str) {
+/// The status card: what is happening, then the four facts that matter, leaving `right` free for the reactions.
+fn stage(ui: &mut egui::Ui, p: &Palette, state: Stage, title: &str, hint: &str, facts: &[(&str, String, Option<Color32>)], right: f32) -> Rect {
     let w = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(vec2(w, (w * 9.0 / 16.0).min(260.0)), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(w, 184.0), Sense::hover());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 22, p.stage);
-
     let color = match state {
         Stage::Waiting => AMBER,
         Stage::Live => GREEN,
         Stage::Stopped => RED,
     };
-    let center = Pos2::new(rect.center().x, rect.top() + rect.height() * 0.40);
+    let left = rect.left() + 22.0;
+    let inner = rect.width() - 44.0 - right;
 
-    painter.circle_filled(center, 54.0, color.gamma_multiply(0.10));
-    phone_glyph(&painter, center, color, p.text);
-
+    let center = Pos2::new(left + 28.0, rect.top() + 50.0);
+    painter.circle_filled(center, 28.0, color.gamma_multiply(0.12));
+    phone_glyph(&painter, center, color, p.text, 0.5);
+    let x = left + 72.0;
+    let t = painter.text(Pos2::new(x, rect.top() + 38.0), Align2::LEFT_CENTER, title, bold(18.0), p.text);
     if state == Stage::Live {
-        let pill = Rect::from_min_size(rect.min + vec2(16.0, 16.0), vec2(58.0, 24.0));
+        let pill = Rect::from_min_size(Pos2::new(t.right() + 10.0, t.center().y - 11.0), vec2(54.0, 22.0));
         painter.rect_filled(pill, 255, INK);
-        painter.circle_filled(pill.left_center() + vec2(13.0, 0.0), 4.0, RED);
-        painter.text(pill.left_center() + vec2(23.0, 0.0), Align2::LEFT_CENTER, "LIVE", bold(11.5), Color32::WHITE);
+        painter.circle_filled(pill.left_center() + vec2(12.0, 0.0), 3.5, RED);
+        painter.text(pill.left_center() + vec2(21.0, 0.0), Align2::LEFT_CENTER, "LIVE", bold(10.5), Color32::WHITE);
     }
+    painter.text(Pos2::new(x, rect.top() + 63.0), Align2::LEFT_CENTER, hint, FontId::proportional(12.5), p.muted);
 
-    painter.text(Pos2::new(rect.center().x, rect.bottom() - 56.0), Align2::CENTER_CENTER, title, bold(20.0), p.text);
-    painter.text(
-        Pos2::new(rect.center().x, rect.bottom() - 30.0),
-        Align2::CENTER_CENTER,
-        hint,
-        FontId::proportional(13.5),
-        p.muted,
-    );
+    let y = rect.top() + 100.0;
+    painter.hline(left..=left + inner, y, Stroke::new(1.0, p.bg));
+    let col = inner / facts.len() as f32;
+    for (i, (label, value, accent)) in facts.iter().enumerate() {
+        let fx = left + col * i as f32;
+        painter.text(Pos2::new(fx, y + 22.0), Align2::LEFT_CENTER, *label, bold(10.0), p.muted);
+        let mut vx = fx;
+        if let Some(c) = accent {
+            painter.circle_filled(Pos2::new(fx + 4.0, y + 47.0), 3.5, *c);
+            vx += 13.0;
+        }
+        painter.text(Pos2::new(vx, y + 47.0), Align2::LEFT_CENTER, value, bold(15.0), p.text);
+    }
+    rect
 }
 
-fn phone_glyph(painter: &egui::Painter, center: Pos2, accent: Color32, line: Color32) {
-    let body = Rect::from_center_size(center, vec2(38.0, 64.0));
-    painter.rect_filled(body, 9, INK);
-    painter.rect_stroke(body, 9, Stroke::new(2.0, line.gamma_multiply(0.85)), StrokeKind::Inside);
-    let lens = Pos2::new(center.x, body.top() + 13.0);
-    painter.circle_filled(lens, 5.5, accent);
-    painter.circle_filled(lens, 2.2, INK);
+fn phone_glyph(painter: &egui::Painter, center: Pos2, accent: Color32, line: Color32, k: f32) {
+    let body = Rect::from_center_size(center, vec2(38.0, 64.0) * k);
+    painter.rect_filled(body, 9.0 * k, INK);
+    painter.rect_stroke(body, 9.0 * k, Stroke::new(2.0 * k.max(0.75), line.gamma_multiply(0.85)), StrokeKind::Inside);
+    let lens = Pos2::new(center.x, body.top() + 13.0 * k);
+    painter.circle_filled(lens, 5.5 * k, accent);
+    painter.circle_filled(lens, 2.2 * k, INK);
     painter.line_segment(
-        [Pos2::new(center.x - 7.0, body.bottom() - 7.0), Pos2::new(center.x + 7.0, body.bottom() - 7.0)],
-        Stroke::new(2.0, Color32::from_white_alpha(120)),
+        [Pos2::new(center.x - 7.0 * k, body.bottom() - 7.0 * k), Pos2::new(center.x + 7.0 * k, body.bottom() - 7.0 * k)],
+        Stroke::new(2.0 * k, Color32::from_white_alpha(120)),
     );
-}
-
-fn tile(ui: &mut egui::Ui, p: &Palette, width: f32, label: &str, value: &str, accent: Option<Color32>) {
-    egui::Frame::NONE.fill(p.card).corner_radius(14).inner_margin(Margin::symmetric(14, 12)).show(ui, |ui| {
-        ui.set_width(width - 28.0);
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 4.0;
-            ui.label(RichText::new(label).font(bold(10.5)).color(p.muted));
-            ui.horizontal(|ui| {
-                if let Some(c) = accent {
-                    dot(ui, c, 7.0);
-                }
-                ui.label(RichText::new(value).font(bold(16.0)).color(p.text));
-            });
-        });
-    });
 }
 
 fn dot(ui: &mut egui::Ui, color: Color32, size: f32) {
@@ -476,6 +615,56 @@ fn dot(ui: &mut egui::Ui, color: Color32, size: f32) {
 
 fn bold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("bold".into()))
+}
+
+/// An on/off switch, like the phone's.
+fn toggle(ui: &mut egui::Ui, on: &mut bool) -> egui::Response {
+    let size = vec2(40.0, 22.0);
+    let (rect, mut response) = ui.allocate_exact_size(size, Sense::click());
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    let t = ui.ctx().animate_bool(response.id, *on);
+    let track = if *on { AMBER } else { ui.visuals().widgets.inactive.bg_fill };
+    ui.painter().rect_filled(rect, 255, track);
+    let x = egui::lerp(rect.left() + 11.0..=rect.right() - 11.0, t);
+    ui.painter().circle_filled(Pos2::new(x, rect.center().y), 8.0, if *on { INK } else { Color32::WHITE });
+    response
+}
+
+/// A segmented switch for a few options, a dropdown for more.
+fn choice(ui: &mut egui::Ui, p: &Palette, key: &str, opts: &[(&str, &str)], value: &str) -> Option<String> {
+    let mut picked = None;
+    if opts.len() > 4 {
+        let current = opts.iter().find(|(v, _)| *v == value).map_or(value, |(_, t)| *t);
+        egui::ComboBox::from_id_salt(key).selected_text(current).width(170.0).show_ui(ui, |ui| {
+            for (v, text) in opts {
+                if ui.selectable_label(*v == value, *text).clicked() && *v != value {
+                    picked = Some(v.to_string());
+                }
+            }
+        });
+        return picked;
+    }
+    egui::Frame::NONE.fill(p.bg).corner_radius(255).inner_margin(Margin::same(3)).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            ui.spacing_mut().button_padding = vec2(12.0, 4.0);
+            let rtl = ui.layout().prefer_right_to_left();
+            for (v, text) in opts.iter().rev().filter(|_| rtl).chain(opts.iter().filter(|_| !rtl)) {
+                let button = if *v == value {
+                    accent_button(text)
+                } else {
+                    egui::Button::new(RichText::new(*text).color(p.muted)).fill(Color32::TRANSPARENT).corner_radius(CornerRadius::same(255))
+                };
+                if ui.add(button).clicked() && *v != value {
+                    picked = Some(v.to_string());
+                }
+            }
+        });
+    });
+    picked
 }
 
 fn accent_button(text: &str) -> egui::Button<'_> {

@@ -58,11 +58,34 @@ impl ksni::Tray for Tray {
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
         vec![
             StandardItem { label: "Open PhoneCam".into(), activate: Box::new(|_| open_window()), ..Default::default() }.into(),
+            ksni::menu::SubMenu {
+                label: "React".into(),
+                visible: self.state.lock().unwrap().phone.is_some(),
+                submenu: crate::daemon::REACTIONS
+                    .iter()
+                    .map(|(name, icon)| {
+                        StandardItem {
+                            label: capitalize(name),
+                            icon_data: icon.to_vec(),
+                            activate: Box::new(move |_| crate::daemon::react(name)),
+                            ..Default::default()
+                        }
+                        .into()
+                    })
+                    .collect(),
+                ..Default::default()
+            }
+            .into(),
             // a clean exit, so systemd does not restart it until the next login
             StandardItem { label: "Stop PhoneCam".into(), activate: Box::new(|_| std::process::exit(0)), ..Default::default() }
                 .into(),
         ]
     }
+}
+
+pub fn capitalize(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
 #[cfg(test)]
