@@ -32,4 +32,23 @@
     <string name="about_license">GNU GPL v3, free software with no warranty</string>
     <string name="about_libraries_title">Built with</string>
     <string name="about_libraries">Kotlin, Jetpack Compose, CameraX and AndroidX, under the Apache License 2.0</string>
+    <string name="effects">Effects</string>
+    <string name="effect_off">Off</string>
+    <string name="effect_blur">Blur</string>
+    <string name="effect_background">Background</string>
+    <string name="blur_strength">Strength</string>
+    <string name="filter">Filter</string>
+    <string name="filter_none">None</string>
+    <string name="filter_warm">Warm</string>
+    <string name="filter_cool">Cool</string>
+    <string name="filter_vivid">Vivid</string>
+    <string name="filter_fade">Fade</string>
+    <string name="filter_mono">Mono</string>
+    <string name="bg_studio">Studio</string>
+    <string name="bg_dusk">Dusk</string>
+    <string name="bg_ocean">Ocean</string>
+    <string name="bg_night">Night</string>
+    <string name="bg_forest">Forest</string>
+    <string name="bg_your_photo">Your photo</string>
+    <string name="bg_pick_photo">Choose a photo</string>
 </resources>

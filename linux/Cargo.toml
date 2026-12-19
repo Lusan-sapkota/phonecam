@@ -5,3 +5,7 @@ edition = "2024"
 license = "GPL-3.0-only"
 
 [dependencies]
+eframe = { version = "0.35.0", default-features = false, features = ["glow", "wayland", "x11", "default_fonts", "accesskit"] }
+gstreamer = "0.25.4"
+gstreamer-app = "0.25.2"
+zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }

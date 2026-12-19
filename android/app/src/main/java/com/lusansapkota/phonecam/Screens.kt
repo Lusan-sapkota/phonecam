@@ -32,6 +32,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -95,7 +98,15 @@ fun CameraScreen(
     onSelectWifi: (Boolean) -> Unit,
     usbDebugging: Boolean,
     developerOptions: Boolean,
+    effects: Effects,
+    onEffectsChange: (Effects) -> Unit,
+    customVersion: Int,
+    onPickPhoto: () -> Unit,
 ) {
+    var showEffects by rememberSaveable { mutableStateOf(false) }
+    if (showEffects) {
+        EffectsSheet(effects, onEffectsChange, customVersion, onPickPhoto) { showEffects = false }
+    }
     val front = selector == CameraSelector.DEFAULT_FRONT_CAMERA
     val screen = Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)
     val viewfinder = @Composable { ratio: Float ->
@@ -113,6 +124,14 @@ fun CameraScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                 )
+            }
+            if (!showGuide) {
+                FilledTonalIconButton(
+                    onClick = { showEffects = true },
+                    modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
+                ) {
+                    Icon(painterResource(R.drawable.ic_effects), stringResource(R.string.effects))
+                }
             }
             FilledTonalIconButton(
                 onClick = { onSelectWifi(!wifi) },
