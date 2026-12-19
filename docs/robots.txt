@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://phonecam.lusansapkota.com.np/docs/sitemap.xml

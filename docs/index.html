@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PhoneCam Docs</title>
+<meta name="description" content="Use your Android phone as a webcam on Linux. Install, connect, reactions, hand gestures and troubleshooting.">
+<link rel="canonical" href="https://phonecam.lusansapkota.com.np/docs/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="PhoneCam Docs">
+<meta property="og:description" content="Use your Android phone as a webcam on Linux.">
+<meta property="og:url" content="https://phonecam.lusansapkota.com.np/docs/">
+<meta name="theme-color" content="#12101a">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")</script>
+</head>
+<body>
+
+<header class="top">
+<div class="wrap top-in">
+  <button class="menu" aria-label="Open menu" aria-expanded="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+  <a class="brand" href="#overview">
+    <img src="favicon.svg" alt="" width="30" height="30">
+    <span>PhoneCam</span>
+  </a>
+  <label class="search">
+    <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+    <input type="search" placeholder="Search the docs" aria-label="Search the docs">
+    <kbd>/</kbd>
+  </label>
+  <a class="home" href="https://github.com/Lusan-Sapkota/phonecam" aria-label="PhoneCam on GitHub">
+    <svg class="gh" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>
+  </a>
+  <button class="theme" aria-label="Switch light or dark">
+    <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    <svg class="moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
+  </button>
+</div>
+</header>
+
+<div class="landing">
+<section id="overview" class="hero wrap">
+  <div class="hero-grid">
+    <div class="hero-text">
+      <p class="eyebrow">Free and open source · Version 0.2.0</p>
+      <h1>Your phone is the <em>best webcam</em> you already own.</h1>
+      <p class="lead">PhoneCam turns your Android phone into a sharp, wireless webcam for Linux. Pick <b>Phone Cam</b> in Meet, Zoom, OBS or any app, and you are on.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://phonecam.lusansapkota.com.np">
+          <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download
+        </a>
+        <a class="btn" href="#install">Get started<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      </div>
+      <ul class="ticks">
+        <li>No account</li><li>No internet needed</li><li>Encrypted</li>
+      </ul>
+    </div>
+    <div class="art" aria-hidden="true">
+      <div class="laptop">
+        <div class="screen">
+          <div class="bar"><i></i><i></i><i></i><span>Meeting</span></div>
+          <div class="call">
+            <div class="me">
+              <div class="person"><b></b><span></span></div>
+              <div class="tag"><i></i>Phone Cam</div>
+              <div class="pop">🎈</div>
+              <div class="pop two">🎉</div>
+            </div>
+            <div class="them"><div class="person small"><b></b><span></span></div></div>
+            <div class="them alt"><div class="person small"><b></b><span></span></div></div>
+          </div>
+        </div>
+        <div class="base"></div>
+      </div>
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="view"><div class="person"><b></b><span></span></div></div>
+        <div class="live"><i></i>Live</div>
+        <div class="thumb">👍</div>
+      </div>
+    </div>
+  </div>
+
+  <ol class="how">
+    <li><b>Install</b><span>One package on the laptop, one app on the phone.</span></li>
+    <li><b>Open the app</b><span>It finds your laptop on Wi-Fi, or use a cable.</span></li>
+    <li><b>Pick Phone Cam</b><span>In any call or recording app. That is it.</span></li>
+  </ol>
+
+  <div class="features">
+    <a href="#connect"><svg viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1"/></svg><b>Wireless or USB</b><span>Finds the laptop by itself. A cable gives zero lag.</span></a>
+    <a href="#effects"><svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/><path d="M2 4l2 2M22 4l-2 2" opacity=".6"/></svg><b>Blur and backgrounds</b><span>Studio backdrops, your own photo and color filters.</span></a>
+    <a href="#reactions"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><b>Reactions</b><span>Eight Mac-style effects, from hearts to lasers.</span></a>
+    <a href="#gestures"><svg viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10V5.5a1.5 1.5 0 0 1 3 0V14a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3 14a1.5 1.5 0 0 1 2.5-1.6L8 15"/></svg><b>Hand gestures</b><span>Thumbs up, peace or heart hands set them off.</span></a>
+    <a href="#laptop"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20M8 8h3M8 11h8"/></svg><b>Control from the laptop</b><span>Every phone setting, right in the PhoneCam window.</span></a>
+    <a href="#privacy"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><b>Private by design</b><span>TLS encrypted, paired by code, never leaves your network.</span></a>
+  </div>
+</section>
+
+</div>
+
+<div class="docs wrap">
+<nav class="side" aria-label="Sections">
+  <p class="group">Start</p>
+  <a href="#overview">Overview</a>
+  <a href="#requirements">Requirements</a>
+  <a href="#install">Install</a>
+  <a href="#connect">Connect</a>
+  <p class="group">Use</p>
+  <a href="#camera">Camera and settings</a>
+  <a href="#effects">Effects</a>
+  <a href="#reactions">Reactions</a>
+  <a href="#gestures">Hand gestures</a>
+  <a href="#laptop">Laptop app</a>
+  <a href="#screen">Keep screen on</a>
+  <p class="group">Help</p>
+  <a href="#faq">FAQ</a>
+  <a href="#trouble">Troubleshooting</a>
+  <a href="#privacy">Privacy and security</a>
+  <a href="#verify">Verify downloads</a>
+  <a href="#remove">Remove</a>
+  <p class="group">Project</p>
+  <a href="#source">Build from source</a>
+  <a href="#changelog">Changelog</a>
+  <a href="#support">Support</a>
+</nav>
+<div class="scrim"></div>
+<main>
+<p class="empty" hidden>Nothing matches that search.</p>
+
+<section id="requirements">
+  <h2>Requirements</h2>
+  <div class="grid2">
+    <div class="box">
+      <h3>Laptop</h3>
+      <ul>
+        <li>Ubuntu, Debian, Linux Mint, Pop!_OS or another system based on them</li>
+        <li>A 64-bit Intel or AMD processor</li>
+        <li>Any desktop: GNOME, KDE Plasma and others, on Wayland or X11</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3>Phone</h3>
+      <ul>
+        <li>Android 12 or newer</li>
+        <li>A camera, front or back</li>
+        <li>The same Wi-Fi as the laptop, or a USB cable</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <h2>Install</h2>
+  <p>You need a laptop with Ubuntu, Debian or a system based on them, and a phone with Android 12 or newer. Get the files from the <a href="https://phonecam.lusansapkota.com.np">PhoneCam website</a>.</p>
+
+  <h3>On the laptop</h3>
+  <p>Open the <code>.deb</code> file with your software app, or run:</p>
+  <pre><code>sudo apt install ./phonecam_*_amd64.deb</code></pre>
+  <p>That is all. PhoneCam sets up the Phone Cam camera, starts at every login, adds itself to the app menu and adds its package repository, so updates arrive with your normal system updates.</p>
+  <div class="note">
+    <b>Secure Boot</b>
+    <p>If your computer uses Secure Boot, the install asks you to pick a password. Restart, choose <b>Enroll MOK</b> on the blue screen and type that password. Phone Cam works after that restart. The PhoneCam window tells you if this is needed.</p>
+  </div>
+
+  <h3>On the phone</h3>
+  <p>PhoneCam needs <b>Android 12 or newer</b>. The three downloads differ only in the phone's processor type; pick one, open it and allow installing when Android asks. Then allow the camera.</p>
+  <table>
+    <thead><tr><th>File</th><th>For</th></tr></thead>
+    <tbody>
+      <tr><td><code>PhoneCam-arm64.apk</code></td><td>Nearly every Android 12 phone. Pick this one.</td></tr>
+      <tr><td><code>PhoneCam-armv7.apk</code></td><td>The rare budget phone with a 32-bit processor</td></tr>
+      <tr><td><code>PhoneCam-universal.apk</code></td><td>Not sure? This works on all of them. It is just bigger.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="connect">
+  <h2>Connect</h2>
+  <h3>Wi-Fi</h3>
+  <p>Put the phone and laptop on the same network and open PhoneCam on the phone. It finds the laptop by itself, no addresses to type.</p>
+  <ol class="steps">
+    <li>The first time, the laptop asks <b>Allow &lt;phone&gt;?</b> as a notification and in the PhoneCam window.</li>
+    <li>Both screens show the same six-digit code. Check they match, tap <b>Pair</b> on the phone and <b>Allow</b> on the laptop.</li>
+    <li>From then on they connect without asking. The phone remembers where the laptop was, so it reconnects quickly.</li>
+  </ol>
+
+  <h3>USB</h3>
+  <p>A cable gives the steadiest picture and no Wi-Fi lag. Tap the USB icon in the phone app and follow its one-screen guide to turn on USB debugging, then plug in. A phone on USB needs no pairing.</p>
+
+  <h3>More than one phone</h3>
+  <p>Pair as many phones as you like. Phone Cam is one camera, so one phone is live at a time; another phone sees <b>Busy</b> until the first one stops.</p>
+
+  <h3>Your devices</h3>
+  <p>Swipe left on the phone's camera screen to see the connection page: which laptop it is live on, the laptops it knows, and <b>Forget</b> for each. The laptop window lists paired phones with <b>Remove</b>.</p>
+</section>
+
+<section id="camera">
+  <h2>Camera and settings</h2>
+  <p>In your call app, pick <b>Phone Cam</b> as the camera. On the phone:</p>
+  <ul>
+    <li><b>Front or back</b> camera with one tap.</li>
+    <li><b>Zoom</b> with two fingers, <b>focus</b> with a tap, and the <b>flashlight</b> on the back camera.</li>
+    <li><b>Settings</b>: brightness, mirror, stabilization, 720p or 1080p, 30 or 60 fps where supported, anti-flicker and white balance.</li>
+  </ul>
+  <p>The picture always reaches the laptop as a 16:9 frame, upright however you hold the phone. Hold it sideways to fill the frame, or upright for a portrait picture with side bars. Turning the phone never drops the call.</p>
+  <div class="note">
+    <b>Looks zoomed in, in Google Meet?</b>
+    <p>That is Meet's own <b>Framing</b> setting, which crops to your face. Turn it off in Meet's video settings to see the whole picture.</p>
+  </div>
+  <p>Every setting is remembered and can also be changed from the <a href="#laptop">laptop window</a>.</p>
+</section>
+
+<section id="effects">
+  <h2>Effects</h2>
+  <ul>
+    <li><b>Blur</b> the background, with a strength slider.</li>
+    <li><b>Background</b>: studio backdrops in several tones, scenes, or your own photo.</li>
+    <li><b>Filters</b>: Warm, Cool, Vivid, Fade and Mono.</li>
+  </ul>
+  <p>Everything runs on the phone's graphics chip, so the laptop receives the finished picture.</p>
+</section>
+
+<section id="reactions">
+  <h2>Reactions</h2>
+  <p>Eight animated reactions, the same set a Mac offers. They play over the video your call sees, one at a time.</p>
+  <div class="reactions">
+    <div><span>👍</span><b>Thumbs up</b><small>A big thumb beside you</small></div>
+    <div><span>👎</span><b>Thumbs down</b><small>The same, pointing down</small></div>
+    <div><span>❤️</span><b>Hearts</b><small>A burst of hearts rising</small></div>
+    <div><span>🎈</span><b>Balloons</b><small>Rising up the sides</small></div>
+    <div><span>🎊</span><b>Confetti</b><small>Paper tumbling down</small></div>
+    <div><span>🎆</span><b>Fireworks</b><small>Bursts over a dimmed scene</small></div>
+    <div><span>🌧️</span><b>Rain</b><small>Slanted rain, darker scene</small></div>
+    <div><span>🤘</span><b>Lasers</b><small>Stage lights sweeping down</small></div>
+  </div>
+  <h3>Sending one</h3>
+  <ul>
+    <li><b>On the phone</b>: tap the reaction button to open the row, then tap any reaction. Once open, tapping the main button sends your default. <b>Hold</b> a reaction to make it the default. The row closes by itself, or with <b>✕</b>.</li>
+    <li><b>On the laptop</b>: the buttons on the status card in the PhoneCam window, or <b>React</b> in the tray menu.</li>
+    <li><b>With your hands</b>: see <a href="#gestures">hand gestures</a>.</li>
+  </ul>
+</section>
+
+<section id="gestures">
+  <h2>Hand gestures</h2>
+  <p>Make a pose and the reaction plays, like on a Mac. Turn it on with <b>Reactions from hand gestures</b> in the phone's settings or in the laptop window. It is off until you turn it on.</p>
+  <table>
+    <thead><tr><th>Gesture</th><th>Reaction</th></tr></thead>
+    <tbody>
+      <tr><td>Thumb up</td><td>👍 Thumbs up</td></tr>
+      <tr><td>Thumb down</td><td>👎 Thumbs down</td></tr>
+      <tr><td>Heart with both hands</td><td>❤️ Hearts</td></tr>
+      <tr><td>Peace sign</td><td>🎈 Balloons</td></tr>
+      <tr><td>Two peace signs</td><td>🎊 Confetti</td></tr>
+      <tr><td>Two thumbs up</td><td>🎆 Fireworks</td></tr>
+      <tr><td>Two thumbs down</td><td>🌧️ Rain</td></tr>
+      <tr><td>Two horns 🤘🤘</td><td>🤘 Lasers</td></tr>
+    </tbody>
+  </table>
+  <h3>Tips</h3>
+  <ul>
+    <li>Hold the pose for a moment with your whole hand in the picture.</li>
+    <li>Each pose plays once. Lower your hand and make it again to repeat.</li>
+    <li>Hands work best in the middle of the picture, and from closer up.</li>
+  </ul>
+  <p class="muted">Hands are read on the phone by small on-device models. No picture leaves your network for this. It only runs while the phone is live, and only when turned on.</p>
+</section>
+
+<section id="laptop">
+  <h2>Laptop app</h2>
+  <p>Open <b>PhoneCam</b> from the app menu or the tray icon.</p>
+  <ul>
+    <li><b>Status card</b>: the live phone's name, connection, camera, quality and whether Phone Cam is ready, with the reaction buttons.</li>
+    <li><b>Camera, Effects and Phone</b>: every setting of the live phone, changed right from the laptop. Changes made on the phone show here too.</li>
+    <li><b>Paired phones</b>, each with <b>Remove</b>. A removed phone needs Allow again.</li>
+    <li><b>Activity</b>: a log of what PhoneCam did, with a copy button for bug reports.</li>
+  </ul>
+  <p>The tray menu opens the window and sends reactions. PhoneCam keeps running in the background and uses almost nothing while no phone is live.</p>
+</section>
+
+<section id="screen">
+  <h2>Keep screen on</h2>
+  <p>With the phone's screen off, Android saves power on Wi-Fi by holding packets back, which shows up as lag. Apps cannot switch that off, so PhoneCam offers this instead.</p>
+  <p>Turn on <b>Keep screen on while live on Wi-Fi</b> in the phone's settings or the laptop window. While live over Wi-Fi with PhoneCam open:</p>
+  <ul>
+    <li>The screen stays on, ignoring your screen timeout.</li>
+    <li>After 15 seconds untouched it goes fully black at the lowest brightness, with the status bar hidden. A tap brings everything back.</li>
+    <li>On an OLED screen black pixels are switched off, so there is nothing to burn in.</li>
+  </ul>
+  <p>Your normal timeout returns when the call ends or you leave the app. The power button still turns the screen off. Over USB none of this is needed.</p>
+</section>
+
+<section id="faq">
+  <h2>FAQ</h2>
+  <details>
+    <summary>Is PhoneCam free?</summary>
+    <p>Yes. It is free software under the GNU GPL v3, with no ads, accounts or paid features.</p>
+  </details>
+  <details>
+    <summary>Does it need the internet?</summary>
+    <p>No. Video goes straight from the phone to the laptop over your own Wi-Fi or a cable. The internet is only needed to download PhoneCam and its updates.</p>
+  </details>
+  <details>
+    <summary>Which apps can use Phone Cam?</summary>
+    <p>Any app that can use a webcam: Google Meet, Zoom, Microsoft Teams, Discord, Slack, Jitsi, OBS Studio, browsers and more. Pick <b>Phone Cam</b> in the app's camera list.</p>
+  </details>
+  <details>
+    <summary>Does it work with an iPhone, Windows or macOS?</summary>
+    <p>Not yet. PhoneCam is for Android phones and Linux laptops.</p>
+  </details>
+  <details>
+    <summary>Does it send sound from the phone?</summary>
+    <p>No, video only. Keep using your laptop's microphone or headset.</p>
+  </details>
+  <details>
+    <summary>Wi-Fi or USB, which is better?</summary>
+    <p>USB gives the steadiest picture and the least delay, and charges the phone. Wi-Fi is the easiest and works across the room. Both are encrypted.</p>
+  </details>
+  <details>
+    <summary>Does it keep working with the phone locked?</summary>
+    <p>Yes. PhoneCam keeps streaming in the background, with a Stop button in its notification. On Wi-Fi a locked screen can add some delay; see <a href="#screen">Keep screen on</a>.</p>
+  </details>
+  <details>
+    <summary>How much battery does it use?</summary>
+    <p>About as much as a video call, since the camera and video encoding run the whole time. For long calls, plug the phone in. USB charges it while it streams.</p>
+  </details>
+  <details>
+    <summary>Can two phones be live at the same time?</summary>
+    <p>No. Phone Cam is one camera, so one phone is live at a time. You can pair as many phones as you like and switch between them.</p>
+  </details>
+  <details>
+    <summary>Does Fedora or Arch work?</summary>
+    <p>Not with a package yet; PhoneCam ships as a <code>.deb</code> first. You can <a href="#source">build it from source</a> on any Linux.</p>
+  </details>
+  <details>
+    <summary>Is any video or data collected?</summary>
+    <p>No. PhoneCam has no server, collects no data and sends nothing anywhere except to your own laptop.</p>
+  </details>
+</section>
+
+<section id="trouble">
+  <h2>Troubleshooting</h2>
+  <details open>
+    <summary>The phone does not find the laptop</summary>
+    <ul>
+      <li>Check both are on the same Wi-Fi network. Guest networks and some office networks keep devices apart; use USB there.</li>
+      <li>If the laptop has a firewall, allow PhoneCam's port and laptop discovery:</li>
+    </ul>
+    <pre><code>sudo ufw allow 47800/tcp
+sudo ufw allow 5353/udp</code></pre>
+    <ul><li>Swipe to the connection page on the phone. Its status line says what it is trying.</li></ul>
+  </details>
+  <details>
+    <summary>Phone Cam does not show up in my call app</summary>
+    <p>Open the PhoneCam window. If Phone Cam is off, it shows the exact fix with a <b>Turn on</b> button. On Secure Boot computers, finish the <b>Enroll MOK</b> step from <a href="#install">Install</a>. Restart the call app after that.</p>
+  </details>
+  <details>
+    <summary>The video lags when the phone screen is off</summary>
+    <p>That is Android's Wi-Fi power saving. Use <a href="#screen">Keep screen on</a> or a USB cable.</p>
+  </details>
+  <details>
+    <summary>The phone says Busy</summary>
+    <p>Another phone is live on that laptop. Stop it there, and this one connects on its own.</p>
+  </details>
+  <details>
+    <summary>The phone says the laptop said no</summary>
+    <p>Someone pressed Deny, or the request timed out. It asks again after a few seconds; press <b>Allow</b> on the laptop.</p>
+  </details>
+  <details>
+    <summary>The picture is black or frozen in the call</summary>
+    <p>Open PhoneCam on the phone and check it says it is live. If the call app started before the phone, pick a different camera and then Phone Cam again. After a dropped connection, Phone Cam holds the last picture for a few seconds so the call app does not lose the camera.</p>
+  </details>
+  <details>
+    <summary>Something else</summary>
+    <p>Open <b>Activity</b> in the laptop window, copy the log and include it when you report the problem.</p>
+  </details>
+</section>
+
+<section id="privacy">
+  <h2>Privacy and security</h2>
+  <ul>
+    <li>Video goes straight from your phone to your laptop, on your own network or cable. There is no server, no account and no tracking.</li>
+    <li>The connection is encrypted with TLS 1.3. Phone and laptop each have their own key, and after pairing they only trust each other's key.</li>
+    <li>The six-digit code during pairing comes from both keys, so matching codes mean nobody is in between.</li>
+    <li>A new phone can never send video until you press <b>Allow</b>.</li>
+    <li>The laptop service runs as you, never as root.</li>
+  </ul>
+  <p>Read the full <a href="privacy/">privacy policy</a>.</p>
+</section>
+
+<section id="verify">
+  <h2>Verify downloads</h2>
+  <p>Releases come with <code>SHA256SUMS</code>, signed with the PhoneCam release key. In the folder with the files:</p>
+  <pre><code>gpg --import phonecam-archive-key.asc
+gpg --verify SHA256SUMS.asc SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS</code></pre>
+  <dl class="keys">
+    <dt>Release key</dt>
+    <dd><code>EB13 C2BD 7E88 BE51 E507 3E43 AE14 EE6F CB9E 82D7</code></dd>
+    <dt>Signing subkey</dt>
+    <dd><code>8559 B3EA 39A0 8887 DA40 EB08 6EB0 649B A291 3BA0</code></dd>
+    <dt>Android app certificate SHA-256</dt>
+    <dd><code>5be261bb12482273cead5ada6c03f0ee85d74d7320e0a86e5d94f3c57ae1ee0c</code></dd>
+  </dl>
+  <p class="muted">Android checks the app certificate on every update, so an update signed by anyone else will not install over PhoneCam.</p>
+</section>
+
+<section id="remove">
+  <h2>Remove</h2>
+  <pre><code>sudo apt remove phonecam</code></pre>
+  <p>This stops PhoneCam, turns off Phone Cam and removes everything PhoneCam added. To also remove the camera driver it installed, run <code>sudo apt autoremove</code>. On the phone, uninstall PhoneCam like any app.</p>
+</section>
+
+<section id="source">
+  <h2>Build from source</h2>
+  <p>PhoneCam is free software under the GNU GPL v3.</p>
+  <h3>Phone app</h3>
+  <p>Needs JDK 17.</p>
+  <pre><code>cd android
+./gradlew assembleDebug</code></pre>
+  <h3>Laptop app</h3>
+  <pre><code>sudo apt install libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+  gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav v4l2loopback-dkms
+cd linux
+cargo build --release
+cargo deb</code></pre>
+  <ul>
+    <li><code>android/</code>: the phone app (Kotlin, Jetpack Compose, CameraX, LiteRT)</li>
+    <li><code>linux/</code>: the laptop app and background service (Rust, GStreamer, egui)</li>
+  </ul>
+</section>
+
+<section id="changelog">
+  <h2>Changelog</h2>
+  <div class="release">
+    <h3>0.2.0 <span>Latest</span></h3>
+    <ul>
+      <li>Video from the phone to the laptop over Wi-Fi and USB, encrypted, with pairing and six-digit codes</li>
+      <li>Eight Mac-style reactions and hand gesture reactions</li>
+      <li>Control every phone setting from the laptop window</li>
+      <li>Upright 16:9 picture however the phone is held</li>
+      <li>Keep screen on while live on Wi-Fi</li>
+      <li>Redesigned laptop window and tray menu</li>
+    </ul>
+  </div>
+  <div class="release">
+    <h3>0.1.0</h3>
+    <ul>
+      <li>First release: phone app with camera controls and effects, laptop app and package</li>
+    </ul>
+  </div>
+</section>
+
+<section id="support">
+  <h2>Support</h2>
+  <p>Questions, bugs or ideas are welcome. Before writing, open <b>Activity</b> in the laptop window and copy the log; it usually shows what went wrong.</p>
+  <ul>
+    <li>Email: <a href="mailto:contact@lusansapkota.com.np">contact@lusansapkota.com.np</a></li>
+    <li>Website: <a href="https://phonecam.lusansapkota.com.np">phonecam.lusansapkota.com.np</a></li>
+  </ul>
+</section>
+
+<footer>
+  <span>© 2026 <a href="https://lusansapkota.com.np">Lusan Sapkota</a> · GNU GPL v3 · <a href="privacy/">Privacy policy</a></span>
+  <a href="#overview">Back to top</a>
+</footer>
+</main>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
