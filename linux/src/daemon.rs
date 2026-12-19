@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::error::Error;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::Arc as StdArc;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -15,8 +16,10 @@ const MAX_LOGS: usize = 300;
 
 #[derive(Default, Clone, Debug, PartialEq)]
 pub struct Status {
-    /// (mode, peer address), mode is "Wi-Fi" or "USB"
+    /// (mode, phone name), mode is "Wi-Fi" or "USB"
     pub phone: Option<(String, String)>,
+    /// (phone name, code) while a new phone waits for Allow
+    pub pairing: Option<(String, String)>,
     pub size: Option<(i32, i32)>,
     /// "Front" or "Back", sent by the phone once the stream header exists (milestone 3)
     pub camera: Option<String>,
@@ -28,6 +31,9 @@ impl Status {
         let mut s = String::new();
         if let Some((mode, peer)) = &self.phone {
             s += &format!("phone {mode}|{peer}\n");
+        }
+        if let Some((name, code)) = &self.pairing {
+            s += &format!("pairing {name}|{code}\n");
         }
         if let Some(c) = &self.camera {
             s += &format!("camera {c}\n");
@@ -49,6 +55,7 @@ impl Status {
                 "phone" => st.phone = val.split_once('|').map(|(m, p)| (m.into(), p.into())),
                 "size" => st.size = val.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))),
                 "camera" => st.camera = Some(val.into()),
+                "pairing" => st.pairing = val.split_once('|').map(|(n, c)| (n.into(), c.into())),
                 "log" => st.logs.push_back(val.into()),
                 _ => {}
             }
@@ -71,7 +78,7 @@ pub fn fetch() -> Option<Status> {
     Some(Status::from_text(&text))
 }
 
-type Shared = Arc<Mutex<Status>>;
+pub type Shared = Arc<Mutex<Status>>;
 
 fn log(state: &Shared, msg: impl AsRef<str>) {
     let msg = msg.as_ref().replace('\n', " ");
@@ -100,6 +107,8 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         }
     }
 
+    let tray = crate::tray::spawn(state.clone()).inspect_err(|e| log(&state, format!("No tray icon: {e}"))).ok();
+
     let st = state.clone();
     std::thread::spawn(move || {
         for mut conn in status_listener.incoming().flatten() {
@@ -108,7 +117,14 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         }
     });
 
-    // shortcut: any device on the network can send video here, add pairing before release
+    let id = StdArc::new(crate::link::identity()?);
+    let tls = crate::link::server_config(&id)?;
+    let _mdns = crate::link::advertise(PORT, &id.fingerprint).inspect_err(|e| log(&state, format!("Wi-Fi discovery is off: {e}"))).ok();
+    {
+        let st = state.clone();
+        crate::link::watch_usb(PORT, move |m| log(&st, m));
+    }
+
     let listener = TcpListener::bind(("0.0.0.0", PORT))?;
     log(&state, format!("Waiting for the phone on port {PORT}"));
     for stream in listener.incoming() {
@@ -119,26 +135,137 @@ pub fn run() -> Result<(), Box<dyn Error>> {
                 continue;
             }
         };
-        let peer = stream.peer_addr().map(|a| a.to_string()).unwrap_or_default();
-        let mode = if stream.peer_addr().is_ok_and(|a| a.ip().is_loopback()) { "USB" } else { "Wi-Fi" };
-        log(&state, format!("Phone connected over {mode} ({peer})"));
-        state.lock().unwrap().phone = Some((mode.into(), peer));
-        match serve(stream, &state) {
-            Ok(()) => log(&state, "Phone disconnected"),
-            Err(e) => log(&state, format!("Stream stopped: {e}")),
-        }
-        let mut st = state.lock().unwrap();
-        st.phone = None;
-        st.size = None;
-        st.camera = None;
+        // adb reverse arrives from localhost; the cable and Android's USB debugging prompt already proved it is yours
+        let usb = stream.peer_addr().is_ok_and(|a| a.ip().is_loopback());
+        let (tls, id, state, tray) = (tls.clone(), id.clone(), state.clone(), tray.clone());
+        // one thread per phone, so a second phone hears "busy" instead of hanging
+        std::thread::spawn(move || {
+            let refresh = || {
+                if let Some(t) = &tray {
+                    t.update(|_| {});
+                }
+            };
+            match serve(stream, usb, &tls, &id, &state, &refresh) {
+                Ok(()) => log(&state, "Phone disconnected"),
+                Err(e) => log(&state, format!("Stream stopped: {e}")),
+            }
+        });
     }
     Ok(())
 }
 
-fn serve(mut stream: TcpStream, state: &Shared) -> Result<(), Box<dyn Error>> {
-    let dev = crate::checks::phone_cam_device().ok_or("Phone Cam is turned off. Open the PhoneCam window to fix it.")?;
+static CLAIMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Phone Cam is one camera, so one phone at a time holds it; dropping this frees it and clears the status.
+struct Claim<'a>(&'a Shared, &'a dyn Fn());
+
+impl<'a> Claim<'a> {
+    fn take(state: &'a Shared, refresh: &'a dyn Fn()) -> Option<Self> {
+        (!CLAIMED.swap(true, std::sync::atomic::Ordering::SeqCst)).then_some(Claim(state, refresh))
+    }
+}
+
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        let mut st = self.0.lock().unwrap();
+        st.phone = None;
+        st.pairing = None;
+        st.size = None;
+        st.camera = None;
+        drop(st);
+        (self.1)();
+        CLAIMED.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+type Tls = rustls::StreamOwned<rustls::ServerConnection, TcpStream>;
+
+fn read_line(s: &mut Tls) -> Result<String, Box<dyn Error>> {
+    let mut line = Vec::new();
+    let mut b = [0u8; 1];
+    while line.len() < 256 {
+        s.read_exact(&mut b)?;
+        if b[0] == b'\n' {
+            return Ok(String::from_utf8_lossy(&line).into_owned());
+        }
+        line.push(b[0]);
+    }
+    Err("line too long".into())
+}
+
+fn send(s: &mut Tls, line: &str) -> std::io::Result<()> {
+    s.write_all(format!("{line}\n").as_bytes())?;
+    s.flush()
+}
+
+/// TLS handshake, then HELLO from the phone. A phone that is not paired (or says it lost the pairing) needs Allow first.
+fn serve(
+    mut tcp: TcpStream,
+    usb: bool,
+    tls: &StdArc<rustls::ServerConfig>,
+    id: &crate::link::Identity,
+    state: &Shared,
+    refresh: &dyn Fn(),
+) -> Result<(), Box<dyn Error>> {
     // phone sends frames continuously, so silence means it is gone
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+    tcp.set_read_timeout(Some(Duration::from_secs(5)))?;
+    let mut conn = rustls::ServerConnection::new(tls.clone())?;
+    while conn.is_handshaking() {
+        conn.complete_io(&mut tcp)?;
+    }
+    let phone_fp = conn
+        .peer_certificates()
+        .and_then(|c| c.first())
+        .map(|c| crate::link::fingerprint(c))
+        .ok_or("the phone sent no certificate")?;
+    let mut s = rustls::StreamOwned::new(conn, tcp);
+
+    let hello = read_line(&mut s)?;
+    let mut parts = hello.splitn(4, ' ');
+    let (Some("HELLO"), Some("1"), Some(known), Some(name)) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
+        return Err("not a PhoneCam phone".into());
+    };
+    let laptop = crate::link::hostname();
+    let Some(_claim) = Claim::take(state, refresh) else {
+        let _ = send(&mut s, &format!("BUSY {laptop}"));
+        return Err(format!("{name} waits, another phone is live").into());
+    };
+    let paired = crate::link::paired().iter().any(|(f, _)| *f == phone_fp);
+    if !(usb || (known == "known" && paired)) {
+        let code = crate::link::pairing_code(&id.fingerprint, &phone_fp);
+        send(&mut s, &format!("PAIR {laptop}"))?;
+        log(state, format!("{name} wants to connect, code {code}"));
+        state.lock().unwrap().pairing = Some((name.into(), code.clone()));
+        refresh();
+        let allowed = crate::link::ask_to_pair(name, &code);
+        state.lock().unwrap().pairing = None;
+        refresh();
+        if !allowed {
+            let _ = send(&mut s, "DENIED");
+            return Err(format!("{name} was not allowed").into());
+        }
+        // the phone must also confirm the code, or a fake laptop in the middle could see the video
+        s.sock.set_read_timeout(Some(Duration::from_secs(60)))?;
+        if read_line(&mut s)? != "CONFIRM" {
+            return Err(format!("{name} cancelled pairing").into());
+        }
+        s.sock.set_read_timeout(Some(Duration::from_secs(5)))?;
+        crate::link::add_paired(&phone_fp, name)?;
+        log(state, format!("Paired with {name}"));
+    } else if usb && !paired {
+        // the cable proves it is the owner's phone, so Wi-Fi works later without asking
+        crate::link::add_paired(&phone_fp, name)?;
+    }
+    send(&mut s, &format!("OK {laptop}"))?;
+    let mode = if usb { "USB" } else { "Wi-Fi" };
+    log(state, format!("{name} connected over {mode}"));
+    state.lock().unwrap().phone = Some((mode.into(), name.into()));
+    refresh();
+    stream_video(s, state)
+}
+
+fn stream_video(mut stream: Tls, state: &Shared) -> Result<(), Box<dyn Error>> {
+    let dev = crate::checks::phone_cam_device().ok_or("Phone Cam is turned off. Open the PhoneCam window to fix it.")?;
     let pipeline = gst::parse::launch(&format!(
         "appsrc name=src is-live=true do-timestamp=true format=time caps=video/x-h264,stream-format=byte-stream \
          ! h264parse ! avdec_h264 ! videoconvert ! video/x-raw,format=YUY2 ! v4l2sink name=sink device={} sync=false",
@@ -152,17 +279,32 @@ fn serve(mut stream: TcpStream, state: &Shared) -> Result<(), Box<dyn Error>> {
     pipeline.set_state(gst::State::Playing)?;
 
     let result = (|| -> Result<(), Box<dyn Error>> {
-        let mut buf = vec![0u8; 64 * 1024];
         loop {
-            let n = match stream.read(&mut buf) {
-                Ok(0) => return Ok(()),
-                Ok(n) => n,
+            // each message: 1 byte type (1 video, 2 camera name), 4 bytes length, then the payload
+            let mut head = [0u8; 5];
+            let read = stream.read_exact(&mut head).and_then(|_| {
+                let len = u32::from_be_bytes(head[1..].try_into().unwrap()) as usize;
+                if len > 8 << 20 {
+                    return Err(std::io::Error::other("message too large"));
+                }
+                let mut payload = vec![0u8; len];
+                stream.read_exact(&mut payload).map(|_| payload)
+            });
+            let payload = match read {
+                Ok(p) => p,
+                Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(()),
                 Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
                     return Err("no video from the phone for 5 seconds".into());
                 }
                 Err(e) => return Err(e.into()),
             };
-            src.push_buffer(gst::Buffer::from_slice(buf[..n].to_vec()))?;
+            match head[0] {
+                1 => {
+                    src.push_buffer(gst::Buffer::from_slice(payload))?;
+                }
+                2 => state.lock().unwrap().camera = Some(String::from_utf8_lossy(&payload).into_owned()),
+                _ => {}
+            }
             while let Some(msg) = bus.pop() {
                 if let gst::MessageView::Error(err) = msg.view() {
                     return Err(err.error().to_string().into());
@@ -188,7 +330,8 @@ mod tests {
     #[test]
     fn status_round_trip() {
         let st = Status {
-            phone: Some(("USB".into(), "127.0.0.1:5000".into())),
+            phone: Some(("USB".into(), "Nothing Phone (3a)".into())),
+            pairing: Some(("Pixel 8".into(), "482 193".into())),
             size: Some((1920, 1080)),
             camera: Some("Back".into()),
             logs: ["12:00:00  a b".to_string(), "x".into()].into(),

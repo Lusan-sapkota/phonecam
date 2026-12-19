@@ -92,6 +92,7 @@ struct App {
     last_poll: Instant,
     fixing: Option<mpsc::Receiver<Option<String>>>,
     fix_error: Option<String>,
+    paired: Vec<(String, String)>,
 }
 
 impl App {
@@ -106,6 +107,7 @@ impl App {
             last_poll: Instant::now(),
             fixing: None,
             fix_error: None,
+            paired: crate::link::paired(),
         }
     }
 
@@ -119,6 +121,7 @@ impl eframe::App for App {
         if self.last_poll.elapsed() >= Duration::from_secs(1) {
             self.status = daemon::fetch();
             self.checks = checks::run();
+            self.paired = crate::link::paired();
             self.last_poll = Instant::now();
             if let Some(t) = self.bus.as_ref().and_then(system_theme) {
                 ctx.set_theme(t);
@@ -180,12 +183,16 @@ impl App {
 
     fn home(&mut self, ui: &mut egui::Ui, p: &Palette) {
         let streaming = self.status.as_ref().is_some_and(|s| s.phone.is_some());
-        let (state, title, hint) = match &self.status {
-            None => (Stage::Stopped, "Service stopped", "Log out and back in to start PhoneCam."),
-            Some(_) if streaming => (Stage::Live, "Live on Phone Cam", "Pick \"Phone Cam\" as the camera in any app."),
-            Some(_) => (Stage::Waiting, "Waiting for your phone", "Open PhoneCam on the phone and pick a camera."),
+        let pairing = self.status.as_ref().and_then(|s| s.pairing.clone());
+        let (state, title, hint) = match (&self.status, &pairing) {
+            (None, _) => (Stage::Stopped, "Service stopped".into(), "Log out and back in to start PhoneCam.".into()),
+            (Some(_), Some((name, code))) => {
+                (Stage::Waiting, format!("Allow {name}?"), format!("Use the notification. The phone should show {code}."))
+            }
+            (Some(_), None) if streaming => (Stage::Live, "Live on Phone Cam".into(), "Pick \"Phone Cam\" as the camera in any app.".into()),
+            (Some(_), None) => (Stage::Waiting, "Waiting for your phone".into(), "Open PhoneCam on the phone and pick a camera.".into()),
         };
-        stage(ui, p, state, title, hint);
+        stage(ui, p, state, &title, &hint);
         ui.add_space(14.0);
 
         let s = self.status.clone().unwrap_or_default();
@@ -243,6 +250,32 @@ impl App {
         }
         if let Some(e) = &self.fix_error {
             ui.label(RichText::new(e).color(RED));
+        }
+
+        if !self.paired.is_empty() {
+            ui.add_space(14.0);
+            ui.label(RichText::new("PAIRED PHONES").font(bold(10.5)).color(p.muted));
+            ui.add_space(4.0);
+            let mut remove = None;
+            for (fp, name) in &self.paired {
+                egui::Frame::NONE.fill(p.card).corner_radius(14).inner_margin(Margin::symmetric(16, 10)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.allocate_ui_with_layout(vec2(ui.available_width(), 28.0), Layout::left_to_right(Align::Center), |ui| {
+                        ui.label(RichText::new(name).color(p.text));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            let button = egui::Button::new(RichText::new("Remove").color(p.muted)).frame(false);
+                            if ui.add(button).on_hover_text("It will need Allow again next time").clicked() {
+                                remove = Some(fp.clone());
+                            }
+                        });
+                    });
+                });
+                ui.add_space(6.0);
+            }
+            if let Some(fp) = remove {
+                let _ = crate::link::remove_paired(&fp);
+                self.paired = crate::link::paired();
+            }
         }
     }
 

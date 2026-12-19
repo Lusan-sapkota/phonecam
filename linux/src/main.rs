@@ -1,5 +1,7 @@
 mod checks;
 mod daemon;
+mod link;
+mod tray;
 mod window;
 
 fn main() {
