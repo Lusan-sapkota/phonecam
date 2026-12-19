@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=PhoneCam
+Comment=Use your phone as a webcam
+Exec=phonecam
+Icon=phonecam
+Terminal=false
+Categories=AudioVideo;Video;
+Keywords=webcam;camera;phone;android;
+StartupWMClass=phonecam

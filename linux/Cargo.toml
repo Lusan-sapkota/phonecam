@@ -3,9 +3,33 @@ name = "phonecam"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-only"
+description = "Use your Android phone as a webcam"
+homepage = "https://phonecam.lusansapkota.com.np"
 
 [dependencies]
 eframe = { version = "0.35.0", default-features = false, features = ["glow", "wayland", "x11", "default_fonts", "accesskit"] }
 gstreamer = "0.25.4"
 gstreamer-app = "0.25.2"
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
+
+[package.metadata.deb]
+maintainer = "Lusan Sapkota <sapkotalusan@gmail.com>"
+copyright = "2026 Lusan Sapkota"
+section = "video"
+priority = "optional"
+extended-description = """\
+Turns an Android phone into a webcam named "Phone Cam" that works in any \
+video call app. Connects over Wi-Fi or a USB cable. Install the PhoneCam \
+app on the phone, open it, and it is ready."""
+depends = "$auto, v4l2loopback-dkms, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav, kmod, pkexec | policykit-1"
+recommends = "adb"
+maintainer-scripts = "debian/"
+assets = [
+    ["target/release/phonecam", "usr/bin/", "755"],
+    ["assets/phonecam.service", "usr/lib/systemd/user/", "644"],
+    ["debian/phonecam.desktop", "usr/share/applications/", "644"],
+    ["assets/phonecam.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    # /usr/lib, not /etc, so a plain remove deletes them instead of keeping them as config files
+    ["debian/modules-load.conf", "usr/lib/modules-load.d/phonecam.conf", "644"],
+    ["debian/modprobe.conf", "usr/lib/modprobe.d/phonecam.conf", "644"],
+]

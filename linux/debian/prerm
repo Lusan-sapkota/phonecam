@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+if [ "$1" = "remove" ]; then
+    systemctl --global disable phonecam.service >/dev/null 2>&1 || true
+    # stops the daemon and window of every logged-in user, not only at their next login
+    pkill -x phonecam >/dev/null 2>&1 || true
+    rm -f /run/user/*/phonecam.sock
+    # only unload the driver when it is ours; modprobe refuses while a call app still uses it
+    if grep -qx 'Phone Cam' /sys/class/video4linux/*/name 2>/dev/null; then
+        sleep 1
+        modprobe -r v4l2loopback >/dev/null 2>&1 || true
+    fi
+fi
+exit 0

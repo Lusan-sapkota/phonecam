@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ]; then
+    # Turns Phone Cam on now; boots load it from /etc/modules-load.d. Fails quietly until Secure Boot enrollment, the app explains that case.
+    if ! grep -q '^v4l2loopback ' /proc/modules 2>/dev/null; then
+        modprobe v4l2loopback 2>/dev/null || true
+    fi
+    systemctl --global enable phonecam.service >/dev/null 2>&1 || true
+fi
+exit 0

@@ -48,6 +48,10 @@ fn palette(dark: bool) -> Palette {
 }
 
 pub fn run() -> Result<(), Box<dyn Error>> {
+    // Right after install the service is enabled but not started until the next login.
+    if daemon::fetch().is_none() {
+        let _ = std::process::Command::new("systemctl").args(["--user", "start", "phonecam.service"]).status();
+    }
     let icon = eframe::icon_data::from_png_bytes(ICON)?;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
