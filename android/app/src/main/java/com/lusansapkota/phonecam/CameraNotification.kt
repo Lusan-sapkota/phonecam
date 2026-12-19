@@ -33,6 +33,7 @@ fun cameraNotification(context: Context, front: Boolean): Notification {
     return Notification.Builder(context, CHANNEL_ID)
         .setSmallIcon(R.drawable.ic_notification)
         .setContentTitle(context.getString(if (front) R.string.front_in_use else R.string.back_in_use))
+        .setContentText(context.getString(R.string.idle_stop_hint))
         .setContentIntent(openApp)
         .addAction(
             Notification.Action.Builder(

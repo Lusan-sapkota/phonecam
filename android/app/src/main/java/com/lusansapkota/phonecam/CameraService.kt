@@ -3,6 +3,11 @@ package com.lusansapkota.phonecam
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.PixelFormat
+import android.hardware.HardwareBuffer
+import android.media.ImageReader
+import android.os.Handler
+import android.os.Looper
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CaptureRequest
 import android.util.Log
@@ -28,11 +33,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
+import java.util.concurrent.Executor
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
 private const val TAG = "CameraService"
 private const val NOTIFICATION_ID = 1
+private const val IDLE_STOP_MS = 5 * 60_000L
 
 private var sharedProcessor: EffectProcessor? = null
 
@@ -67,6 +74,28 @@ class CameraService : LifecycleService() {
         var isFront by mutableStateOf(false)
             private set
         private var instance: CameraService? = null
+        private val idle = Handler(Looper.getMainLooper())
+        /** Set by the stream while a laptop is receiving video; a call with the screen off must never be cut. */
+        @Volatile var laptopConnected = false
+        private val stopWhenIdle: Runnable = Runnable {
+            if (laptopConnected) idle.postDelayed(stopWhenIdle, IDLE_STOP_MS) else instance?.stopSelf()
+        }
+
+        // While the app is hidden the stream still needs frames, so they are drawn here and dropped.
+        val offScreen = Preview.SurfaceProvider { request ->
+            val size = request.resolution
+            val reader = ImageReader.newInstance(
+                size.width, size.height, PixelFormat.RGBA_8888, 2, HardwareBuffer.USAGE_GPU_COLOR_OUTPUT,
+            )
+            reader.setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, idle)
+            request.provideSurface(reader.surface, Executor { idle.post(it) }) { reader.close() }
+        }
+
+        /** Off screen and no laptop for [IDLE_STOP_MS] means it was forgotten, so the camera stops. */
+        fun appVisible(visible: Boolean) {
+            idle.removeCallbacks(stopWhenIdle)
+            if (!visible) idle.postDelayed(stopWhenIdle, IDLE_STOP_MS)
+        }
 
         // Photo autofocus jumps between subjects; video autofocus moves slowly, as a webcam should.
         @OptIn(ExperimentalCamera2Interop::class)
@@ -174,6 +203,8 @@ class CameraService : LifecycleService() {
     }
 
     private var bound: Boolean? = null
+    private var streamer: Streamer? = null
+    private var streamWifi: Boolean? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
@@ -188,6 +219,12 @@ class CameraService : LifecycleService() {
             bound = front
             bind(front)
         }
+        val wifi = settings(this).getBoolean("wifi", true)
+        if (wifi != streamWifi) {
+            streamWifi = wifi
+            streamer?.stop()
+            streamer = Streamer(this, wifi, effectProcessor(this))
+        }
         return START_NOT_STICKY
     }
 
@@ -199,7 +236,7 @@ class CameraService : LifecycleService() {
                 val provider = future.get()
                 provider.unbindAll()
                 isFront = front
-                preview = buildPreview(prefs.getBoolean("hd", true))
+                preview = buildPreview(prefs.getBoolean("hd", true)).also { it.surfaceProvider = offScreen }
                 val processor = effectProcessor(this)
                 processor.mirror = front && prefs.getBoolean("mirror", false)
                 val group = UseCaseGroup.Builder()
@@ -226,6 +263,9 @@ class CameraService : LifecycleService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        idle.removeCallbacks(stopWhenIdle)
+        streamer?.stop()
+        streamer = null
         instance = null
         camera = null
         hasFlash = false

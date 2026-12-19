@@ -26,8 +26,10 @@ import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 private const val TAG = "PhoneCamEffects"
@@ -64,6 +66,13 @@ class EffectProcessor(private val context: Context) : SurfaceProcessor {
     private var cameraTex = 0
     private var surfaceTexture: SurfaceTexture? = null
     private val outputs = LinkedHashMap<SurfaceOutput, EGLSurface>()
+    private var encoderSurface: Surface? = null
+    private var encoder: EGLSurface = EGL14.EGL_NO_SURFACE
+    private var encoderSize: Size? = null
+
+    /** Size of the picture on screen; the stream encodes at this size. */
+    @Volatile var frameSize: Size? = null
+        private set
 
     private lateinit var copyProgram: Program
     private lateinit var blurProgram: Program
@@ -123,8 +132,36 @@ class EffectProcessor(private val context: Context) : SurfaceProcessor {
         outputs[output] = EGL14.eglCreateWindowSurface(display, config, surface, attrs, 0)
     }
 
+    /** Also draws every frame into [surface], a video encoder input of [size]. */
+    fun setEncoder(surface: Surface, size: Size) {
+        handler.post {
+            dropEncoder()
+            encoderSurface = surface
+            encoderSize = size
+            encoder = EGL14.eglCreateWindowSurface(display, config, surface, intArrayOf(EGL14.EGL_NONE), 0)
+        }
+    }
+
+    /** Returns once [surface] is no longer drawn into, so its encoder can be released. */
+    fun clearEncoder(surface: Surface) {
+        val done = CountDownLatch(1)
+        handler.post {
+            if (encoderSurface === surface) dropEncoder()
+            done.countDown()
+        }
+        // the GL thread is gone once released, and then nothing draws anyway
+        done.await(1, TimeUnit.SECONDS)
+    }
+
+    private fun dropEncoder() {
+        if (encoder != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, encoder)
+        encoder = EGL14.EGL_NO_SURFACE
+        encoderSurface = null
+    }
+
     fun release() {
         handler.post {
+            dropEncoder()
             outputs.values.forEach { EGL14.eglDestroySurface(display, it) }
             outputs.clear()
             EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
@@ -172,6 +209,7 @@ class EffectProcessor(private val context: Context) : SurfaceProcessor {
         val first = outputs.keys.firstOrNull() ?: return
         first.updateTransformMatrix(texMatrix, stMatrix)
         val size = first.size
+        frameSize = size
         val e = effects
 
         if (backgroundChanged) {
@@ -207,6 +245,15 @@ class EffectProcessor(private val context: Context) : SurfaceProcessor {
             composite(e, output.size, cutout && hasMask)
             EGLExt.eglPresentationTimeANDROID(display, surface, st.timestamp)
             EGL14.eglSwapBuffers(display, surface)
+        }
+        if (encoder != EGL14.EGL_NO_SURFACE && encoderSize == size) {
+            first.updateTransformMatrix(texMatrix, stMatrix)
+            EGL14.eglMakeCurrent(display, encoder, encoder, eglContext)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            GLES30.glViewport(0, 0, size.width, size.height)
+            composite(e, size, cutout && hasMask)
+            EGLExt.eglPresentationTimeANDROID(display, encoder, st.timestamp)
+            EGL14.eglSwapBuffers(display, encoder)
         }
         EGL14.eglMakeCurrent(display, pbuffer, pbuffer, eglContext)
     }

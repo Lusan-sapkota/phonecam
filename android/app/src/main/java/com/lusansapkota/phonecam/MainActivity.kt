@@ -68,9 +68,10 @@ class MainActivity : ComponentActivity() {
                     var wifi by remember { mutableStateOf(prefs.getBoolean("wifi", true)) }
                     if (wifi || usbDebugging) {
                         // Restarts after the notification's Stop once the app is opened again.
-                        LifecycleStartEffect(front) {
+                        LifecycleStartEffect(front, wifi) {
                             CameraService.start(this@MainActivity, front)
-                            onStopOrDispose {}
+                            CameraService.appVisible(true)
+                            onStopOrDispose { CameraService.appVisible(false) }
                         }
                     } else {
                         LaunchedEffect(Unit) { CameraService.stop(this@MainActivity) }
