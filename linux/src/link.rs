@@ -114,66 +114,62 @@ pub fn remove_paired(fp: &str) -> std::io::Result<()> {
     save_paired(&paired().into_iter().filter(|(f, _)| f != fp).collect::<Vec<_>>())
 }
 
-/// Desktop notification with Allow and Deny. Anything but Allow within a minute is a no.
-pub fn ask_to_pair(phone: &str, code: &str) -> bool {
-    let ask = || -> Result<bool, Box<dyn Error>> {
-        let conn = zbus::blocking::Connection::session()?;
-        let rule = zbus::MatchRule::builder()
-            .msg_type(zbus::message::Type::Signal)
-            .interface("org.freedesktop.Notifications")?
-            .build();
-        // subscribed before showing it, so a very fast click is not missed
-        let signals = zbus::blocking::MessageIterator::for_match_rule(rule, &conn, None)?;
-        let proxy = zbus::blocking::Proxy::new(
-            &conn,
-            "org.freedesktop.Notifications",
-            "/org/freedesktop/Notifications",
-            "org.freedesktop.Notifications",
-        )?;
-        let hints: HashMap<&str, zbus::zvariant::Value> = HashMap::from([("urgency", zbus::zvariant::Value::U8(2))]);
-        let id: u32 = proxy.call(
-            "Notify",
-            &(
-                "PhoneCam",
-                0u32,
-                "phonecam",
-                format!("Allow {phone} to use Phone Cam?"),
-                format!("Check that the phone shows the same code: {code}"),
-                vec!["allow", "Allow", "deny", "Deny"],
-                hints,
-                60_000i32,
-            ),
-        )?;
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            for msg in signals.flatten() {
-                let header = msg.header();
-                match header.member().map(|m| m.as_str()) {
-                    Some("ActionInvoked") => {
-                        if let Ok((nid, key)) = msg.body().deserialize::<(u32, String)>()
-                            && nid == id
-                        {
-                            let _ = tx.send(key == "allow");
-                            return;
-                        }
-                    }
-                    Some("NotificationClosed") => {
-                        if let Ok((nid, _)) = msg.body().deserialize::<(u32, u32)>()
-                            && nid == id
-                        {
-                            let _ = tx.send(false);
-                            return;
-                        }
-                    }
-                    _ => {}
-                }
+/// Desktop notification with Allow and Deny; a click is sent to `answer`, silence sends nothing.
+pub fn ask_to_pair(phone: &str, code: &str, answer: std::sync::mpsc::Sender<bool>) {
+    let (phone, code) = (phone.to_owned(), code.to_owned());
+    std::thread::spawn(move || {
+        let ask = || -> Result<(), Box<dyn Error>> {
+            let conn = zbus::blocking::Connection::session()?;
+            let rule = zbus::MatchRule::builder()
+                .msg_type(zbus::message::Type::Signal)
+                .interface("org.freedesktop.Notifications")?
+                .member("ActionInvoked")?
+                .build();
+            // subscribed before showing it, so a very fast click is not missed
+            let signals = zbus::blocking::MessageIterator::for_match_rule(rule, &conn, None)?;
+            let proxy = zbus::blocking::Proxy::new(
+                &conn,
+                "org.freedesktop.Notifications",
+                "/org/freedesktop/Notifications",
+                "org.freedesktop.Notifications",
+            )?;
+            let hints: HashMap<&str, zbus::zvariant::Value> = HashMap::from([("urgency", zbus::zvariant::Value::U8(2))]);
+            // some desktop helpers answer Notify with a bogus error before the real server does,
+            // so the click is recognised by its own action key instead of the returned id
+            if let Err(e) = proxy.call::<_, _, u32>(
+                "Notify",
+                &(
+                    "PhoneCam",
+                    0u32,
+                    "phonecam",
+                    format!("Allow {phone} to use Phone Cam?"),
+                    format!("Check that the phone shows the same code: {code}"),
+                    vec!["phonecam-allow", "Allow", "phonecam-deny", "Deny"],
+                    hints,
+                    60_000i32,
+                ),
+            ) {
+                eprintln!("Pairing notification may not show: {e}");
             }
-        });
-        let allowed = rx.recv_timeout(Duration::from_secs(60)).unwrap_or(false);
-        let _ = proxy.call::<_, _, ()>("CloseNotification", &(id,));
-        Ok(allowed)
-    };
-    ask().unwrap_or(false)
+            let deadline = std::time::Instant::now() + Duration::from_secs(61);
+            for msg in signals.flatten() {
+                if std::time::Instant::now() > deadline {
+                    break;
+                }
+                let allow = match msg.body().deserialize::<(u32, String)>() {
+                    Ok((_, key)) if key == "phonecam-allow" => true,
+                    Ok((_, key)) if key == "phonecam-deny" => false,
+                    _ => continue,
+                };
+                let _ = answer.send(allow);
+                break;
+            }
+            Ok(())
+        };
+        if let Err(e) = ask() {
+            eprintln!("Could not show the pairing notification: {e}");
+        }
+    });
 }
 
 pub fn hostname() -> String {
