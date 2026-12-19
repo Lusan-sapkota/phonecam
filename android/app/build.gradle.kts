@@ -17,8 +17,8 @@ android {
         applicationId = "com.lusansapkota.phonecam"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     signingConfigs {
@@ -38,14 +38,17 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             // shortcut: falls back to the debug key until keystore.properties exists, never publish those builds
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // -Punsigned leaves the APKs unsigned, to sign them by hand with apksigner
+            signingConfig = if (hasProperty("unsigned")) null
+            else signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
     // One APK per chip type for GitHub; Play splits the App Bundle on its own.
     splits {
         abi {
-            isEnable = true
+            // a bundle refuses split APKs, see issuetracker.google.com/402800800
+            isEnable = gradle.startParameter.taskNames.none { it.contains("bundle", ignoreCase = true) }
             reset()
             // -Pabis=arm64-v8a,x86_64 adds the emulator chip for test builds
             include(*(findProperty("abis") as String? ?: "arm64-v8a,armeabi-v7a").split(",").toTypedArray())
