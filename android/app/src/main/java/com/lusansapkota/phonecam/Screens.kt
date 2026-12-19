@@ -1,6 +1,7 @@
 package com.lusansapkota.phonecam
 
 import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.animateColorAsState
@@ -11,7 +12,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -123,6 +129,11 @@ fun CameraScreen(
     }
     var showCamera by rememberSaveable { mutableStateOf(false) }
     if (showCamera) CameraSheet { showCamera = false }
+    PairingDialog()
+    val pager = rememberPagerState { 2 }
+    val scope = rememberCoroutineScope()
+    val openConnection = { scope.launch { pager.animateScrollToPage(1) }; Unit }
+    BackHandler(pager.currentPage == 1) { scope.launch { pager.animateScrollToPage(0) } }
     val screen = Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)
     // translucent so the camera shows through, white so it reads on any scene
     val glass = IconButtonDefaults.filledTonalIconButtonColors(
@@ -133,18 +144,7 @@ fun CameraScreen(
         val showGuide = !wifi && !usbDebugging
         Box(if (showGuide) Modifier.fillMaxSize() else Modifier.aspectRatio(ratio)) {
             if (showGuide) UsbGuide(developerOptions) else CameraPreview()
-            if (!wifi && usbDebugging) {
-                Text(
-                    stringResource(R.string.usb_plug_hint),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(16.dp)
-                        .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(16.dp))
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            if (!showGuide) LinkHint(wifi, Modifier.align(Alignment.BottomCenter).padding(16.dp))
             if (!showGuide) {
                 Column(Modifier.align(Alignment.TopStart).padding(12.dp), Arrangement.spacedBy(8.dp)) {
                     FilledTonalIconButton(onClick = { showEffects = true }, colors = glass) {
@@ -176,19 +176,30 @@ fun CameraScreen(
         }
     }
 
-    if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
-        Row(screen, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
-                viewfinder(16f / 9f)
-            }
-            CameraTabs(front, hasFront, hasBack, onSelectFront, Modifier.width(112.dp), vertical = true)
+    // swipe left for the connection page; one finger only, so pinch zoom on the picture still works
+    HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+        if (page == 1) {
+            ConnectionPage(wifi, onSelectWifi)
+            return@HorizontalPager
         }
-    } else {
-        Column(screen, Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-                viewfinder(9f / 16f)
+        if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            Row(screen, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
+                        viewfinder(16f / 9f)
+                    }
+                    StatusLine(wifi, openConnection, Modifier.fillMaxWidth())
+                }
+                CameraTabs(front, hasFront, hasBack, onSelectFront, Modifier.width(112.dp), vertical = true)
             }
-            CameraTabs(front, hasFront, hasBack, onSelectFront, Modifier.fillMaxWidth())
+        } else {
+            Column(screen, Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
+                    viewfinder(9f / 16f)
+                }
+                StatusLine(wifi, openConnection, Modifier.fillMaxWidth())
+                CameraTabs(front, hasFront, hasBack, onSelectFront, Modifier.fillMaxWidth())
+            }
         }
     }
 }
@@ -198,11 +209,11 @@ private fun CameraPreview() {
     val context = LocalContext.current
     // The default SurfaceView ignores the rounded corners.
     val view = remember { PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
-    // Detach while hidden so the service never holds on to this screen.
+    // Hand back to the off-screen surface while hidden, so the service never holds on to this screen.
     val preview = CameraService.preview
     LifecycleStartEffect(view, preview) {
         preview.surfaceProvider = view.surfaceProvider
-        onStopOrDispose { preview.surfaceProvider = null }
+        onStopOrDispose { preview.surfaceProvider = CameraService.offScreen }
     }
     var focus by remember { mutableStateOf<Offset?>(null) }
     LaunchedEffect(focus) {
@@ -218,8 +229,18 @@ private fun CameraPreview() {
             Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
-                    detectTransformGestures { _, _, scale, _ ->
-                        CameraService.setZoom(context, CameraService.zoom.floatValue * scale)
+                    // two fingers only, so a one finger swipe turns the page instead
+                    awaitEachGesture {
+                        do {
+                            val event = awaitPointerEvent()
+                            if (event.changes.count { it.pressed } >= 2) {
+                                val scale = event.calculateZoom()
+                                if (scale != 1f) {
+                                    CameraService.setZoom(context, CameraService.zoom.floatValue * scale)
+                                    event.changes.forEach { it.consume() }
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
                     }
                 }
                 .pointerInput(Unit) {

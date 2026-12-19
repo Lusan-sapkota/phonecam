@@ -22,6 +22,7 @@
     <string name="front_in_use">Front camera in use</string>
     <string name="back_in_use">Back camera in use</string>
     <string name="stop">Stop</string>
+    <string name="idle_stop_hint">Stops by itself when not used for 5 minutes</string>
     <string name="zoom_reset">Reset zoom</string>
     <string name="camera_settings">Camera</string>
     <string name="brightness">Brightness</string>
@@ -71,4 +72,23 @@
     <string name="bg_forest">Forest</string>
     <string name="bg_your_photo">Your photo</string>
     <string name="bg_pick_photo">Choose a photo</string>
+    <string name="link_searching">Looking for your laptop on this Wi-Fi</string>
+    <string name="link_waiting_usb">Waiting for the laptop over USB</string>
+    <string name="link_pairing">Pairing with %1$s</string>
+    <string name="link_live">Live on %1$s</string>
+    <string name="link_denied">%1$s did not allow this phone</string>
+    <string name="link_busy">%1$s is using another phone</string>
+    <string name="pair_title">Pair with %1$s?</string>
+    <string name="pair_body">Pair only if %1$s shows this same code.</string>
+    <string name="pair_confirm">Pair</string>
+    <string name="pair_cancel">Cancel</string>
+    <string name="connection">Connection</string>
+    <string name="connection_none">Not connected</string>
+    <string name="connection_wifi">Over Wi-Fi</string>
+    <string name="connection_usb">Over USB</string>
+    <string name="laptops">Paired laptops</string>
+    <string name="laptops_none">None yet. A laptop is added the first time it connects.</string>
+    <string name="laptop_connected">Connected</string>
+    <string name="laptop_forget">Forget</string>
+    <string name="docs">Docs</string>
 </resources>
