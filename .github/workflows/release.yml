@@ -1,0 +1,55 @@
+name: release
+
+# A version tag (v0.2.0) builds the .deb on the oldest supported Ubuntu, publishes the GitHub release with SHA256SUMS,
+# then publishes the signed apt repository (that job waits for the owner's approval).
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: write
+
+jobs:
+  deb:
+    # built here, not on a newer system, so the package installs on Ubuntu 24.04 and later
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.0.0
+      - name: Tag matches the crate version
+        run: |
+          v=$(grep -m1 '^version' linux/Cargo.toml | cut -d'"' -f2)
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME but linux/Cargo.toml says $v"; exit 1; }
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+          rustup toolchain install stable --profile minimal
+          cargo install cargo-deb --locked
+      - name: Build
+        working-directory: linux
+        run: cargo deb -- --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: linux/target/debian/phonecam_*_amd64.deb
+          if-no-files-found: error
+
+  publish:
+    needs: deb
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb
+      - name: GitHub release
+        run: |
+          sha256sum phonecam_*_amd64.deb > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" phonecam_*_amd64.deb SHA256SUMS --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+
+  repository:
+    needs: publish
+    uses: ./.github/workflows/repo-publish.yml
+    secrets: inherit

@@ -10,5 +10,8 @@ if [ "$1" = "remove" ]; then
         sleep 1
         modprobe -r v4l2loopback >/dev/null 2>&1 || true
     fi
+    # uninstalling takes our repository with it, so a later fresh install adds it again
+    rm -f /etc/apt/sources.list.d/phonecam.sources /usr/share/keyrings/phonecam-archive-keyring.asc /var/lib/phonecam/repo-added
+    rmdir /var/lib/phonecam 2>/dev/null || true
 fi
 exit 0

@@ -1,10 +1,28 @@
 #!/bin/sh
 set -e
 if [ "$1" = "configure" ]; then
-    # Turns Phone Cam on now; boots load it from /etc/modules-load.d. Fails quietly until Secure Boot enrollment, the app explains that case.
+    # Turns Phone Cam on now; boots load it from modules-load.d. Fails quietly until Secure Boot enrollment, the app explains that case.
     if ! grep -q '^v4l2loopback ' /proc/modules 2>/dev/null; then
         modprobe v4l2loopback 2>/dev/null || true
     fi
     systemctl --global enable phonecam.service >/dev/null 2>&1 || true
+
+    # Our update repository, added once. The marker means already offered: a user who deleted the source keeps it deleted.
+    KEY_SRC=/usr/share/phonecam/phonecam-archive-key.asc
+    KEY=/usr/share/keyrings/phonecam-archive-keyring.asc
+    MARKER=/var/lib/phonecam/repo-added
+    if [ ! -e "$MARKER" ] && [ -f "$KEY_SRC" ]; then
+        mkdir -p /etc/apt/sources.list.d /usr/share/keyrings /var/lib/phonecam
+        cp -f "$KEY_SRC" "$KEY"
+        cat > /etc/apt/sources.list.d/phonecam.sources <<SRC
+Types: deb
+URIs: https://packages-phonecam.lusansapkota.com.np/apt
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: $KEY
+SRC
+        : > "$MARKER"
+    fi
 fi
 exit 0
