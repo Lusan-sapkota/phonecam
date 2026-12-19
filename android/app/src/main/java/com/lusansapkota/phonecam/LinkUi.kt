@@ -143,6 +143,14 @@ fun ConnectionPage(wifi: Boolean, onSelectWifi: (Boolean) -> Unit) {
                 Text(stringResource(if (wifi) R.string.switch_to_usb else R.string.switch_to_wifi))
             }
         }
+        Link.detail?.let {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(
+            stringResource(R.string.this_phone, remember { deviceName(context) }),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         HorizontalDivider()
         LaptopList(live?.laptop)
         HorizontalDivider()
@@ -164,6 +172,22 @@ private fun LaptopList(live: String?) {
     val context = LocalContext.current
     // re-read when the live laptop changes, since connecting saves a new one
     var laptops by remember(live) { mutableStateOf(Link.laptops(context)) }
+    var forgetting by remember { mutableStateOf<Laptop?>(null) }
+    forgetting?.let { laptop ->
+        AlertDialog(
+            onDismissRequest = { forgetting = null },
+            title = { Text(stringResource(R.string.forget_title, laptop.name)) },
+            text = { Text(stringResource(R.string.forget_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    Link.forget(context, laptop)
+                    laptops = Link.laptops(context)
+                    forgetting = null
+                }) { Text(stringResource(R.string.laptop_forget)) }
+            },
+            dismissButton = { TextButton(onClick = { forgetting = null }) { Text(stringResource(R.string.pair_cancel)) } },
+        )
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.laptops), color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (laptops.isEmpty()) {
@@ -173,18 +197,17 @@ private fun LaptopList(live: String?) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(laptop.name)
-                    if (laptop.name == live) {
-                        Text(
-                            stringResource(R.string.laptop_connected),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    val connected = laptop.name == live
+                    Text(
+                        listOfNotNull(
+                            stringResource(R.string.laptop_connected).takeIf { connected },
+                            laptop.host,
+                        ).joinToString(" · ").ifEmpty { stringResource(R.string.laptop_usb_only) },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                TextButton(onClick = {
-                    Link.forget(context, laptop)
-                    laptops = Link.laptops(context)
-                }) { Text(stringResource(R.string.laptop_forget)) }
+                TextButton(onClick = { forgetting = laptop }) { Text(stringResource(R.string.laptop_forget)) }
             }
         }
     }
