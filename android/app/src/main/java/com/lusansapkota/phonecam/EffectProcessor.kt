@@ -55,6 +55,19 @@ class EffectProcessor(private val context: Context) : SurfaceProcessor {
 
     @Volatile var effects: Effects = Effects()
     @Volatile var mirror = false
+    /** Quarter turns clockwise applied to the stream only, so viewers see it upright however the phone is held. */
+    @Volatile var turn = 0
+    private val reactions = ReactionLayer()
+    /** Reactions from hand poses, looked for only while streaming. Off unless the user turns it on. */
+    @Volatile var gestures = settings(context).getBoolean("gestures", false)
+    private val hands = HandWatcher(context) { r, x, y -> handler.post { handReaction(r, x, y) } }
+    private var handTarget: Target? = null
+    private var handsAt = 0L
+
+    /** Floats [r] over the picture, on screen and in the stream. */
+    fun react(r: Reaction) {
+        handler.post { reactions.spawn(r) }
+    }
     @Volatile private var pendingBackground: Bitmap? = null
     @Volatile private var backgroundChanged = false
 
@@ -132,7 +145,7 @@ class EffectProcessor(private val context: Context) : SurfaceProcessor {
         outputs[output] = EGL14.eglCreateWindowSurface(display, config, surface, attrs, 0)
     }
 
-    /** Also draws every frame into [surface], a video encoder input of [size]. */
+    /** Also draws every frame, fitted, into [surface], a video encoder input of [size]. */
     fun setEncoder(surface: Surface, size: Size) {
         handler.post {
             dropEncoder()
@@ -170,6 +183,7 @@ class EffectProcessor(private val context: Context) : SurfaceProcessor {
             EGL14.eglTerminate(display)
             thread.quitSafely()
         }
+        hands.release()
         segExecutor.execute { interpreter?.close() }
         segExecutor.shutdown()
     }
@@ -235,6 +249,12 @@ class EffectProcessor(private val context: Context) : SurfaceProcessor {
         val cutout = e.mode != EffectMode.Off
         if (cutout && !segBusy.get()) segment()
         if (e.mode == EffectMode.Blur) blur(size, e.blur)
+        // ten looks a second while a hand is in view, five while there is none
+        val gap = if (hands.tracking) 100_000_000 else 200_000_000
+        if (gestures && encoder != EGL14.EGL_NO_SURFACE && !hands.busy.get() && System.nanoTime() - handsAt > gap) {
+            handsAt = System.nanoTime()
+            lookForHands(size)
+        }
 
         // shortcut: blur and mask are computed for the first output's shape, fine while every output is 16:9
         for ((output, surface) in outputs) {
@@ -243,20 +263,55 @@ class EffectProcessor(private val context: Context) : SurfaceProcessor {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
             GLES30.glViewport(0, 0, output.size.width, output.size.height)
             composite(e, output.size, cutout && hasMask)
+            reactions.draw(output.size.width, output.size.height)
             EGLExt.eglPresentationTimeANDROID(display, surface, st.timestamp)
             EGL14.eglSwapBuffers(display, surface)
         }
-        if (encoder != EGL14.EGL_NO_SURFACE && encoderSize == size) {
+        val out = encoderSize
+        if (encoder != EGL14.EGL_NO_SURFACE && out != null) {
             first.updateTransformMatrix(texMatrix, stMatrix)
             EGL14.eglMakeCurrent(display, encoder, encoder, eglContext)
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
-            GLES30.glViewport(0, 0, size.width, size.height)
-            composite(e, size, cutout && hasMask)
+            GLES30.glViewport(0, 0, out.width, out.height)
+            GLES30.glClearColor(0f, 0f, 0f, 1f)
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+            // turned upright, then fitted whole and centred, so the call app never crops it
+            val t = turn
+            val turned = if (t % 2 == 1) Size(size.height, size.width) else size
+            val scale = minOf(out.width.toFloat() / turned.width, out.height.toFloat() / turned.height)
+            val w = (turned.width * scale).toInt()
+            val h = (turned.height * scale).toInt()
+            GLES30.glViewport((out.width - w) / 2, (out.height - h) / 2, w, h)
+            composite(e, turned, cutout && hasMask, t)
+            // over the whole frame, unturned, so reactions float up for the viewer
+            GLES30.glViewport(0, 0, out.width, out.height)
+            reactions.draw(
+                out.width, out.height,
+                (out.width - w) / 2f / out.width, (out.height - h) / 2f / out.height, w.toFloat() / out.width, h.toFloat() / out.height,
+            )
             EGLExt.eglPresentationTimeANDROID(display, encoder, st.timestamp)
             EGL14.eglSwapBuffers(display, encoder)
         }
         EGL14.eglMakeCurrent(display, pbuffer, pbuffer, eglContext)
     }
+
+    private fun lookForHands(size: Size) {
+        val target = handTarget ?: Target(HAND_SQUARE, HAND_SQUARE).also { handTarget = it }
+        target.bind()
+        GLES30.glClearColor(0f, 0f, 0f, 1f)
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+        val k = HAND_SQUARE.toFloat() / maxOf(size.width, size.height)
+        val w = (size.width * k).toInt()
+        val h = (size.height * k).toInt()
+        GLES30.glViewport((HAND_SQUARE - w) / 2, (HAND_SQUARE - h) / 2, w, h)
+        copyProgram.drawOes(cameraTex, texMatrix, flipY = true)
+        hands.pixels.position(0)
+        GLES30.glReadPixels(0, 0, HAND_SQUARE, HAND_SQUARE, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, hands.pixels)
+        hands.look(size.width, size.height, turn)
+    }
+
+    /** [x], [y] are fractions of the upright picture, y down. */
+    private fun handReaction(r: Reaction, x: Float, y: Float) = reactions.spawn(r, if (mirror) 1 - x else x, 1 - y)
 
     private fun segment() {
         val target = segTarget ?: Target(MASK, MASK).also { segTarget = it }
@@ -318,7 +373,8 @@ class EffectProcessor(private val context: Context) : SurfaceProcessor {
         }
     }
 
-    private fun composite(e: Effects, size: Size, useMask: Boolean) {
+    /** [size] is the frame as shown, after [turn] quarter turns. */
+    private fun composite(e: Effects, size: Size, useMask: Boolean, turn: Int = 0) {
         val p = compositeProgram
         p.use()
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
@@ -343,6 +399,7 @@ class EffectProcessor(private val context: Context) : SurfaceProcessor {
         GLES30.glUniformMatrix3fv(p.loc("uFilter"), 1, true, f.matrix, 0)
         GLES30.glUniform3fv(p.loc("uFilterOffset"), 1, f.offset, 0)
         GLES30.glUniform1f(p.loc("uMirror"), if (mirror) 1f else 0f)
+        GLES30.glUniform1f(p.loc("uTurn"), turn.toFloat())
         p.drawQuad(flipY = false)
     }
 
@@ -380,7 +437,7 @@ class EffectProcessor(private val context: Context) : SurfaceProcessor {
     }
 }
 
-private class Program(vertex: String, fragment: String) {
+class Program(vertex: String, fragment: String) {
     private val id = GLES30.glCreateProgram()
     private val quad = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         .put(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)).position(0)
@@ -439,11 +496,15 @@ private const val VERTEX = """#version 300 es
 in vec2 aPos;
 uniform float uFlipY;
 uniform float uMirror;
+uniform float uTurn;
 out vec2 vUv;
 void main() {
     vUv = aPos * 0.5 + 0.5;
     if (uFlipY > 0.5) vUv.y = 1.0 - vUv.y;
-    gl_Position = vec4(uMirror > 0.5 ? -aPos.x : aPos.x, aPos.y, 0.0, 1.0);
+    vec2 p = aPos;
+    for (int i = 0; i < int(uTurn + 0.5); i++) p = vec2(p.y, -p.x);
+    // mirrored after turning, so it flips left and right as the viewer sees them
+    gl_Position = vec4(uMirror > 0.5 ? -p.x : p.x, p.y, 0.0, 1.0);
 }"""
 
 private const val COPY_FRAGMENT = """#version 300 es
@@ -481,6 +542,8 @@ uniform int uMode;
 uniform vec2 uBackScale;
 uniform mat3 uFilter;
 uniform vec3 uFilterOffset;
+// highp to match the vertex shader, or the program fails to link
+uniform highp float uTurn;
 in vec2 vUv;
 out vec4 color;
 void main() {
@@ -488,7 +551,10 @@ void main() {
     vec3 c = cam;
     if (uMode != 0) {
         float person = smoothstep(0.35, 0.75, texture(uMask, vec2(vUv.x, 1.0 - vUv.y)).r);
-        vec2 backUv = uMode == 2 ? vec2((vUv.x - 0.5) * uBackScale.x + 0.5, 0.5 - (vUv.y - 0.5) * uBackScale.y) : vUv;
+        // the backdrop is turned with the picture, so it stays upright for the viewer
+        vec2 q = vUv - 0.5;
+        for (int i = 0; i < int(uTurn + 0.5); i++) q = vec2(q.y, -q.x);
+        vec2 backUv = uMode == 2 ? vec2(q.x * uBackScale.x + 0.5, 0.5 - q.y * uBackScale.y) : vUv;
         c = mix(texture(uBack, backUv).rgb, cam, person);
     }
     color = vec4(clamp(uFilter * c + uFilterOffset, 0.0, 1.0), 1.0);

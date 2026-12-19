@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -64,6 +65,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material3.IconButtonColors
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -153,6 +166,7 @@ fun CameraScreen(
                     FilledTonalIconButton(onClick = { showCamera = true }, colors = glass) {
                         Icon(painterResource(R.drawable.ic_tune), stringResource(R.string.camera_settings))
                     }
+                    ReactionPicker(glass)
                 }
             }
             Column(Modifier.align(Alignment.TopEnd).padding(12.dp), Arrangement.spacedBy(8.dp)) {
@@ -347,5 +361,90 @@ private fun CameraTab(
         Alignment.Center,
     ) {
         Text(label, color = textColor, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/**
+ * The default reaction, sent with one tap once the row is open. Each one in the row floats over the picture
+ * the laptop sees; holding one makes it the default.
+ */
+@Composable
+private fun ReactionPicker(glass: IconButtonColors) {
+    val context = LocalContext.current
+    val prefs = remember { settings(context) }
+    var default by remember {
+        mutableStateOf(Reaction.entries.find { it.wire == prefs.getString("reaction", null) } ?: Reaction.Like)
+    }
+    var chosen by remember { mutableStateOf(prefs.contains("reaction")) }
+    var open by rememberSaveable { mutableStateOf(false) }
+    var taps by remember { mutableStateOf(0) }
+    val haptics = LocalHapticFeedback.current
+    val react = { r: Reaction ->
+        effectProcessor(context).react(r)
+        taps++
+    }
+    // closes itself a while after the last tap, so it never sits over the picture for long
+    LaunchedEffect(open, taps) {
+        if (open) {
+            delay(5000)
+            open = false
+        }
+    }
+    val label = stringResource(R.string.reactions)
+    val makeDefault = stringResource(R.string.reaction_set_default)
+    val hint = stringResource(R.string.reaction_make_default)
+    val closeLabel = stringResource(R.string.close)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalIconButton(
+                onClick = { if (open) react(default) else open = true },
+                colors = glass,
+                modifier = Modifier.semantics { contentDescription = label },
+            ) {
+                Text(default.emoji, fontSize = 18.sp)
+            }
+            AnimatedVisibility(open, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    maxItemsInEachRow = 4,
+                ) {
+                    for (r in Reaction.entries.filter { it != default }) {
+                        Box(
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(glass.containerColor)
+                                .combinedClickable(
+                                    onLongClickLabel = makeDefault,
+                                    onLongClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        default = r
+                                        chosen = true
+                                        prefs.edit().putString("reaction", r.wire).apply()
+                                        taps++
+                                    },
+                                    onClick = { react(r) },
+                                ),
+                            Alignment.Center,
+                        ) { Text(r.emoji, fontSize = 18.sp) }
+                    }
+                    FilledTonalIconButton(onClick = { open = false }, colors = glass, modifier = Modifier.size(40.dp)) {
+                        Text("✕", fontSize = 16.sp, modifier = Modifier.semantics { contentDescription = closeLabel })
+                    }
+                }
+            }
+        }
+        // shown until the first default is picked, so holding is discoverable
+        if (open && !chosen) {
+            Text(
+                hint,
+                color = Color.White,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier
+                    .background(Color.Black.copy(alpha = 0.35f), CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
     }
 }
