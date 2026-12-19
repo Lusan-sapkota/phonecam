@@ -99,6 +99,8 @@ fun CameraSheet(onDismiss: () -> Unit) {
                 setGestures(context, it)
             }
 
+            Toggle(R.string.keep_screen, keepScreenOn) { setKeepScreen(context, it) }
+
             Choice(R.string.quality, listOf(0 to "720p", 1 to "1080p"), if (hd) 1 else 0) {
                 hd = it == 1
                 CameraService.setHd(context, hd)

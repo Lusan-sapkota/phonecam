@@ -102,4 +102,6 @@
     <string name="this_phone">This phone shows up as %1$s</string>
     <string name="laptop_usb_only">Connected over USB so far</string>
     <string name="hand_gestures">Reactions from hand gestures</string>
+    <string name="keep_screen">Keep screen on while live on Wi-Fi</string>
+    <string name="phone_section">Phone</string>
 </resources>

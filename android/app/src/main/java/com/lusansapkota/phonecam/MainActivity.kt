@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
         val hasBack = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA)
         val prefs = settings(this)
         applyEffects(this, loadEffects(this), reloadBackground = true)
+        loadKeepScreen(this)
 
         setContent {
             PhoneCamTheme {
@@ -78,6 +79,7 @@ class MainActivity : ComponentActivity() {
                     } else {
                         LaunchedEffect(Unit) { CameraService.stop(this@MainActivity) }
                     }
+                    ScreenSaver {
                     CameraScreen(
                         front = front,
                         hasFront = hasFront,
@@ -94,12 +96,13 @@ class MainActivity : ComponentActivity() {
                         usbDebugging = usbDebugging,
                         developerOptions = developerOptions,
                         effects = currentEffects,
-                        onEffectsChange = { applyEffects(this, it) },
+                        onEffectsChange = { applyEffects(this@MainActivity, it) },
                         customVersion = customVersion,
                         onPickPhoto = {
                             pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         },
                     )
+                    }
                 } else {
                     PermissionScreen(
                         onAllow = {

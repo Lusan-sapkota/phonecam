@@ -55,7 +55,7 @@ private const val KEY_ALIAS = "phonecam"
 sealed interface LinkState {
     data object Searching : LinkState
     data class Pairing(val laptop: String, val code: String) : LinkState
-    data class Live(val laptop: String) : LinkState
+    data class Live(val laptop: String, val usb: Boolean = false) : LinkState
     data class Denied(val laptop: String) : LinkState
     /** The laptop is showing another phone; Phone Cam is one camera. */
     data class Busy(val laptop: String) : LinkState
@@ -315,7 +315,7 @@ class Streamer(private val context: Context, private val wifi: Boolean, private 
         val host = if (t.host.isLoopbackAddress) saved?.host else t.host.hostAddress
         val laptop = Laptop(laptopFp, reply.removePrefix("OK "), host)
         Link.remember(context, laptop)
-        Link.state = LinkState.Live(laptop.name)
+        Link.state = LinkState.Live(laptop.name, t.host.isLoopbackAddress)
         Link.detail = if (t.host.isLoopbackAddress) "Sending video over USB" else "Sending video to ${t.host.hostAddress}"
         CameraService.laptopConnected = true
         // the laptop may now send reactions at any time, and silence from it is normal

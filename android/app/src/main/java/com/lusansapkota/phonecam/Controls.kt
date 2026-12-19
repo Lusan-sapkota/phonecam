@@ -91,7 +91,9 @@ fun describeControls(context: Context): String {
         add("background", "choice", s(R.string.effect_background), e.background, choices(*backdrops.toTypedArray()))
     }
     add("filter", "choice", s(R.string.filter), e.filter, choices(*FILTERS.mapIndexed { i, f -> i to s(f.name) }.toTypedArray()))
+    add("", "section", s(R.string.phone_section))
     add("gestures", "toggle", s(R.string.hand_gestures), if (p.getBoolean("gestures", false)) 1 else 0)
+    add("keep_screen", "toggle", s(R.string.keep_screen), if (keepScreenOn) 1 else 0)
     return lines.joinToString("\n")
 }
 
@@ -119,6 +121,7 @@ fun applyRemote(context: Context, key: String, value: String) {
             ?.takeIf { it in BACKGROUNDS.indices || (it == CUSTOM_BACKGROUND && hasCustomBackground(context)) }
             ?.let { applyEffects(context, e.copy(mode = EffectMode.Background, background = it)) }
         "gestures" -> setGestures(context, on)
+        "keep_screen" -> setKeepScreen(context, on)
         "filter" -> value.toIntOrNull()?.takeIf { it in FILTERS.indices }?.let { applyEffects(context, e.copy(filter = it)) }
     }
 }
