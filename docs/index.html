@@ -49,7 +49,7 @@
       <h1>Your phone is the <em>best webcam</em> you already own.</h1>
       <p class="lead">PhoneCam turns your Android phone into a sharp, wireless webcam for Linux. Pick <b>Phone Cam</b> in Meet, Zoom, OBS or any app, and you are on.</p>
       <div class="cta">
-        <a class="btn primary" href="https://phonecam.lusansapkota.com.np">
+        <a class="btn primary" href="https://github.com/Lusan-sapkota/phonecam/releases/latest" data-download>
           <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download
         </a>
         <a class="btn" href="#install">Get started<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
@@ -137,7 +137,7 @@
     <div class="box">
       <h3>Laptop</h3>
       <ul>
-        <li>Ubuntu, Debian, Linux Mint, Pop!_OS or another system based on them</li>
+        <li>Ubuntu, Debian, Linux Mint, Pop!_OS or another system based on them. Fedora and Arch packages are coming soon.</li>
         <li>A 64-bit Intel or AMD processor</li>
         <li>Any desktop: GNOME, KDE Plasma and others, on Wayland or X11</li>
       </ul>
@@ -155,7 +155,7 @@
 
 <section id="install">
   <h2>Install</h2>
-  <p>You need a laptop with Ubuntu, Debian or a system based on them, and a phone with Android 12 or newer. Get the files from the <a href="https://phonecam.lusansapkota.com.np">PhoneCam website</a>.</p>
+  <p>You need a laptop with Ubuntu, Debian or a system based on them, and a phone with Android 12 or newer. Get the files with the <a href="https://github.com/Lusan-sapkota/phonecam/releases/latest" data-download>Download</a> button.</p>
 
   <h3>On the laptop</h3>
   <p>Open the <code>.deb</code> file with your software app, or run:</p>
@@ -334,7 +334,7 @@
   </details>
   <details>
     <summary>Does Fedora or Arch work?</summary>
-    <p>Not with a package yet; PhoneCam ships as a <code>.deb</code> first. You can <a href="#source">build it from source</a> on any Linux.</p>
+    <p>Packages for Fedora (<code>.rpm</code>) and Arch Linux (AUR) are coming soon. Until then you can <a href="#source">build it from source</a> on any Linux.</p>
   </details>
   <details>
     <summary>Is any video or data collected?</summary>
@@ -470,6 +470,58 @@ cargo deb</code></pre>
 </footer>
 </main>
 </div>
+
+<dialog class="dl" aria-labelledby="dl-title">
+  <div class="dl-head">
+    <h2 id="dl-title">Download PhoneCam</h2>
+    <span class="muted">Version 0.2.0</span>
+    <button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="tabs" role="tablist" aria-label="Platform">
+    <button role="tab" id="tab-linux" aria-controls="pane-linux" aria-selected="true">Linux laptop</button>
+    <button role="tab" id="tab-android" aria-controls="pane-android" aria-selected="false" tabindex="-1">Android phone</button>
+  </div>
+  <div class="pane" id="pane-linux" role="tabpanel" aria-labelledby="tab-linux">
+    <ul class="files">
+      <li>
+        <div><b>Ubuntu, Debian and similar</b> <span class="rec">Recommended</span><small>.deb package, 64-bit · 5.4 MB</small></div>
+        <button class="icon" data-copy="https://github.com/Lusan-sapkota/phonecam/releases/download/v0.2.0/phonecam_0.2.0-1_amd64.deb" aria-label="Copy link to phonecam_0.2.0-1_amd64.deb"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg></button>
+        <a class="btn small primary" href="https://github.com/Lusan-sapkota/phonecam/releases/download/v0.2.0/phonecam_0.2.0-1_amd64.deb">Download</a>
+      </li>
+      <li class="soon">
+        <div><b>Fedora</b><small>.rpm package</small></div>
+        <span class="later">Coming soon</span>
+      </li>
+      <li class="soon">
+        <div><b>Arch Linux</b><small>AUR package</small></div>
+        <span class="later">Coming soon</span>
+      </li>
+    </ul>
+    <p class="muted">Or download and install in one go:</p>
+    <pre><code>wget https://github.com/Lusan-sapkota/phonecam/releases/download/v0.2.0/phonecam_0.2.0-1_amd64.deb && sudo apt install ./phonecam_0.2.0-1_amd64.deb</code></pre>
+  </div>
+  <div class="pane" id="pane-android" role="tabpanel" aria-labelledby="tab-android" hidden>
+    <ul class="files">
+      <li>
+        <div><b>arm64</b> <span class="rec">Recommended</span><small>Nearly every phone, Android 12 or newer · 13.2 MB</small></div>
+        <button class="icon" data-copy="https://github.com/Lusan-sapkota/phonecam/releases/download/v0.2.0/PhoneCam-arm64.apk" aria-label="Copy link to PhoneCam-arm64.apk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg></button>
+        <a class="btn small primary" href="https://github.com/Lusan-sapkota/phonecam/releases/download/v0.2.0/PhoneCam-arm64.apk">Download</a>
+      </li>
+      <li>
+        <div><b>armv7</b><small>Older phones with a 32-bit processor · 11.0 MB</small></div>
+        <button class="icon" data-copy="https://github.com/Lusan-sapkota/phonecam/releases/download/v0.2.0/PhoneCam-armv7.apk" aria-label="Copy link to PhoneCam-armv7.apk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg></button>
+        <a class="btn small" href="https://github.com/Lusan-sapkota/phonecam/releases/download/v0.2.0/PhoneCam-armv7.apk">Download</a>
+      </li>
+      <li>
+        <div><b>Universal</b><small>Works on every phone, just bigger · 25.8 MB</small></div>
+        <button class="icon" data-copy="https://github.com/Lusan-sapkota/phonecam/releases/download/v0.2.0/PhoneCam-universal.apk" aria-label="Copy link to PhoneCam-universal.apk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg></button>
+        <a class="btn small" href="https://github.com/Lusan-sapkota/phonecam/releases/download/v0.2.0/PhoneCam-universal.apk">Download</a>
+      </li>
+    </ul>
+    <p class="muted">Open the file on the phone and allow installing when Android asks.</p>
+  </div>
+  <p class="dl-foot"><a href="https://github.com/Lusan-sapkota/phonecam/releases/latest">All files on GitHub</a> · <a href="#verify">Verify downloads</a></p>
+</dialog>
 
 <script src="app.js"></script>
 </body>

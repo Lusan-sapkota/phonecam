@@ -38,8 +38,8 @@ spy();
 
 // search shows only the sections that mention every word typed, with the words marked
 const original = new Map(sections.map((s) => [s, s.innerHTML]));
-const addCopyButtons = () => document.querySelectorAll("pre").forEach((pre) => pre.append(copyButton(pre)));
-addCopyButtons();
+const addCopyButtons = (root) => root.querySelectorAll("pre").forEach((pre) => pre.append(copyButton(pre)));
+addCopyButtons(document);
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function mark(node, pattern) {
@@ -76,7 +76,7 @@ search.addEventListener("input", () => {
       }
     }
     empty.hidden = shown > 0;
-    addCopyButtons();
+    sections.forEach(addCopyButtons);
   }, 120);
 });
 
@@ -94,6 +94,60 @@ function copyButton(pre) {
     }, 1400);
   });
   return button;
+}
+
+const dialog = document.querySelector(".dl");
+if (dialog) {
+  const tabs = [...dialog.querySelectorAll("[role=tab]")];
+  const select = (tab) => {
+    for (const t of tabs) {
+      const on = t === tab;
+      t.setAttribute("aria-selected", on);
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+    }
+  };
+  tabs.forEach((t) => {
+    t.addEventListener("click", () => select(t));
+    t.addEventListener("keydown", (e) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!step) return;
+      const next = tabs[(tabs.indexOf(t) + step + tabs.length) % tabs.length];
+      select(next);
+      next.focus();
+    });
+  });
+  // a phone sees its own downloads first
+  if (/android/i.test(navigator.userAgent)) {
+    const android = tabs.find((t) => t.id === "tab-android");
+    android.parentElement.prepend(android);
+    tabs.unshift(tabs.splice(tabs.indexOf(android), 1)[0]);
+    select(android);
+  }
+  document.querySelectorAll("[data-download]").forEach((a) =>
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      dialog.showModal();
+    }),
+  );
+  dialog.querySelector(".close").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", (e) => {
+    const r = dialog.getBoundingClientRect();
+    const outside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    if ((outside && e.target === dialog) || e.target.closest("a[href^='#']")) dialog.close();
+  });
+  dialog.querySelectorAll("[data-copy]").forEach((button) =>
+    button.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(button.dataset.copy);
+      const label = button.getAttribute("aria-label");
+      button.classList.add("done");
+      button.setAttribute("aria-label", "Link copied");
+      setTimeout(() => {
+        button.classList.remove("done");
+        button.setAttribute("aria-label", label);
+      }, 1400);
+    }),
+  );
 }
 
 document.addEventListener("keydown", (e) => {
