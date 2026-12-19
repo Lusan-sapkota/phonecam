@@ -91,4 +91,15 @@
     <string name="laptop_connected">Connected</string>
     <string name="laptop_forget">Forget</string>
     <string name="docs">Docs</string>
+    <string name="reactions">Reactions</string>
+    <string name="zoom">Zoom</string>
+    <string name="close">Close</string>
+    <string name="flashlight">Flashlight</string>
+    <string name="reaction_set_default">Make default</string>
+    <string name="reaction_make_default">Hold one to make it your default</string>
+    <string name="forget_title">Forget %1$s?</string>
+    <string name="forget_body">It can still connect later, after you pair again with the code.</string>
+    <string name="this_phone">This phone shows up as %1$s</string>
+    <string name="laptop_usb_only">Connected over USB so far</string>
+    <string name="hand_gestures">Reactions from hand gestures</string>
 </resources>

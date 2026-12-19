@@ -24,7 +24,6 @@ class MainActivity : ComponentActivity() {
     private var cameraAllowed by mutableStateOf(false)
     private var developerOptions by mutableStateOf(false)
     private var usbDebugging by mutableStateOf(false)
-    private var effects by mutableStateOf(Effects())
     private var customVersion by mutableIntStateOf(0)
 
     private val pickPhoto = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -33,7 +32,7 @@ class MainActivity : ComponentActivity() {
             if (!saveCustomBackground(this, uri)) return@thread
             runOnUiThread {
                 customVersion++
-                updateEffects(effects.copy(mode = EffectMode.Background, background = CUSTOM_BACKGROUND), reloadBackground = true)
+                applyEffects(this, currentEffects.copy(mode = EffectMode.Background, background = CUSTOM_BACKGROUND), reloadBackground = true)
             }
         }
     }
@@ -59,13 +58,16 @@ class MainActivity : ComponentActivity() {
         val hasFront = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FRONT)
         val hasBack = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA)
         val prefs = settings(this)
-        updateEffects(loadEffects(this), reloadBackground = true)
+        applyEffects(this, loadEffects(this), reloadBackground = true)
 
         setContent {
             PhoneCamTheme {
                 if (cameraAllowed) {
                     var front by remember { mutableStateOf(prefs.getBoolean("front", !hasBack)) }
                     var wifi by remember { mutableStateOf(prefs.getBoolean("wifi", true)) }
+                    // the laptop can switch cameras too; the tabs follow what is actually running
+                    val running = CameraService.isFront
+                    LaunchedEffect(running) { if (CameraService.camera != null) front = running }
                     if (wifi || usbDebugging) {
                         // Restarts after the notification's Stop once the app is opened again.
                         LifecycleStartEffect(front, wifi) {
@@ -91,8 +93,8 @@ class MainActivity : ComponentActivity() {
                         },
                         usbDebugging = usbDebugging,
                         developerOptions = developerOptions,
-                        effects = effects,
-                        onEffectsChange = { updateEffects(it) },
+                        effects = currentEffects,
+                        onEffectsChange = { applyEffects(this, it) },
                         customVersion = customVersion,
                         onPickPhoto = {
                             pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -111,17 +113,6 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
-        }
-    }
-
-    private fun updateEffects(new: Effects, reloadBackground: Boolean = false) {
-        val old = effects
-        effects = new
-        saveEffects(this, new)
-        val processor = effectProcessor(this)
-        processor.effects = new
-        if (reloadBackground || new.mode != old.mode || new.background != old.background) {
-            thread { processor.setBackground(backgroundBitmap(this, new)) }
         }
     }
 

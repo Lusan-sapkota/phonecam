@@ -13,6 +13,7 @@ import android.hardware.camera2.CaptureRequest
 import android.util.Log
 import android.util.Range
 import android.util.Size
+import android.view.Surface
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraControl
 import androidx.camera.camera2.interop.Camera2CameraInfo
@@ -101,7 +102,7 @@ class CameraService : LifecycleService() {
         @OptIn(ExperimentalCamera2Interop::class)
         private fun buildPreview(hd: Boolean): Preview {
             val size = if (hd) Size(1920, 1080) else Size(1280, 720)
-            val builder = Preview.Builder().setResolutionSelector(
+            val builder = Preview.Builder().setTargetRotation(Surface.ROTATION_0).setResolutionSelector(
                 ResolutionSelector.Builder()
                     .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
                     .setResolutionStrategy(
@@ -145,6 +146,15 @@ class CameraService : LifecycleService() {
         fun setMirror(context: Context, on: Boolean) {
             settings(context).edit().putBoolean("mirror", on).apply()
             sharedProcessor?.mirror = on && isFront
+        }
+
+        /** From the laptop; the phone's own tabs follow through [isFront]. */
+        fun switchCamera(context: Context, front: Boolean) {
+            settings(context).edit().putBoolean("front", front).apply()
+            instance?.let {
+                it.bound = front
+                it.bind(front)
+            }
         }
 
         fun setHd(context: Context, hd: Boolean) {

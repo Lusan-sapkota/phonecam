@@ -44,6 +44,7 @@ fun CameraSheet(onDismiss: () -> Unit) {
     var whiteBalance by remember { mutableIntStateOf(prefs.getInt("white_balance", CaptureRequest.CONTROL_AWB_MODE_AUTO)) }
     var stabilize by remember { mutableIntStateOf(prefs.getInt("stabilize", CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)) }
     var fps by remember { mutableIntStateOf(prefs.getInt("fps", 30)) }
+    var gestures by remember { mutableStateOf(prefs.getBoolean("gestures", false)) }
 
     // Read once: the camera does not change while the sheet is open.
     val exposureSupported = remember { CameraService.camera?.cameraInfo?.exposureState?.isExposureCompensationSupported != false }
@@ -91,6 +92,11 @@ fun CameraSheet(onDismiss: () -> Unit) {
                     else CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF
                     CameraService.setControl(context, "stabilize", stabilize)
                 }
+            }
+
+            Toggle(R.string.hand_gestures, gestures) {
+                gestures = it
+                setGestures(context, it)
             }
 
             Choice(R.string.quality, listOf(0 to "720p", 1 to "1080p"), if (hd) 1 else 0) {
