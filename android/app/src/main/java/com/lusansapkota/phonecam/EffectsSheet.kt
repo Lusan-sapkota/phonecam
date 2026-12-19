@@ -16,9 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -32,6 +32,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -56,6 +58,10 @@ fun EffectsSheet(
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             val inset = Modifier.padding(horizontal = 24.dp)
+            // warm below, blue above, so every filter shows a visible change
+            val sample = remember {
+                drawBackdrop(Backdrop(R.string.filter, 0xFF4F7BA8.toInt(), 0xFFE0A47A.toInt(), 0x66FFE3A0), 160, 160).asImageBitmap()
+            }
             Text(stringResource(R.string.effects), inset, style = MaterialTheme.typography.titleLarge)
 
             val modes = listOf(R.string.effect_off, R.string.effect_blur, R.string.effect_background)
@@ -90,15 +96,10 @@ fun EffectsSheet(
             )
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 itemsIndexed(FILTERS) { i, f ->
-                    FilterChip(
-                        selected = effects.filter == i,
-                        onClick = { onChange(effects.copy(filter = i)) },
-                        label = { Text(stringResource(f.name)) },
-                        shape = RoundedCornerShape(50),
-                    )
+                    FilterSwatch(sample, f, effects.filter == i) { onChange(effects.copy(filter = i)) }
                 }
             }
         }
@@ -150,6 +151,47 @@ private fun Backgrounds(effects: Effects, onChange: (Effects) -> Unit, customVer
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun FilterSwatch(sample: ImageBitmap, filter: Filter, selected: Boolean, onClick: () -> Unit) {
+    val m = filter.matrix
+    val o = filter.offset
+    val colorFilter = remember(filter) {
+        ColorFilter.colorMatrix(
+            ColorMatrix(
+                floatArrayOf(
+                    m[0], m[1], m[2], 0f, o[0] * 255,
+                    m[3], m[4], m[5], 0f, o[1] * 255,
+                    m[6], m[7], m[8], 0f, o[2] * 255,
+                    0f, 0f, 0f, 1f, 0f,
+                )
+            )
+        )
+    }
+    val name = stringResource(filter.name)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Image(
+            sample,
+            contentDescription = name,
+            colorFilter = colorFilter,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(64.dp)
+                .then(
+                    if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CircleShape).padding(5.dp)
+                    else Modifier
+                )
+                .clip(CircleShape)
+                .clickable(onClick = onClick),
+        )
+        Text(
+            name,
+            Modifier.padding(top = 6.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

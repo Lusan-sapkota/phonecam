@@ -71,11 +71,16 @@ val FILTERS = listOf(
     Filter(R.string.filter_mono, saturation(0f)),
 )
 
-class Backdrop(@StringRes val name: Int, val top: Int, val bottom: Int, val glow: Int)
+/** Studio backdrops are a lit paper sweep: [top] is the spot color, [bottom] the edges. Others get soft lights in [glow]. */
+class Backdrop(@StringRes val name: Int, val top: Int, val bottom: Int, val glow: Int = 0, val studio: Boolean = false)
 
 /** Built-in backgrounds, drawn in code so no image files or licenses are needed. */
 val BACKGROUNDS = listOf(
-    Backdrop(R.string.bg_studio, 0xFF6B6F78.toInt(), 0xFF2B2D33.toInt(), 0x55FFFFFF),
+    Backdrop(R.string.bg_studio, 0xFF9A9EA6.toInt(), 0xFF34363C.toInt(), studio = true),
+    Backdrop(R.string.bg_studio_light, 0xFFF4F3F0.toInt(), 0xFFB3B0AA.toInt(), studio = true),
+    Backdrop(R.string.bg_studio_dark, 0xFF50535B.toInt(), 0xFF101114.toInt(), studio = true),
+    Backdrop(R.string.bg_studio_warm, 0xFFE0CBAE.toInt(), 0xFF6A553F.toInt(), studio = true),
+    Backdrop(R.string.bg_studio_blue, 0xFF5A86B3.toInt(), 0xFF14233A.toInt(), studio = true),
     Backdrop(R.string.bg_dusk, 0xFF3B2A6B.toInt(), 0xFFE07A5F.toInt(), 0x66FFC83D),
     Backdrop(R.string.bg_ocean, 0xFF0F4C5C.toInt(), 0xFF06202B.toInt(), 0x5532D3C4),
     Backdrop(R.string.bg_night, 0xFF231F3A.toInt(), 0xFF0B0A12.toInt(), 0x66FFC83D),
@@ -87,6 +92,15 @@ fun drawBackdrop(b: Backdrop, width: Int, height: Int): Bitmap {
     val canvas = Canvas(bmp)
     val w = width.toFloat()
     val h = height.toFloat()
+    if (b.studio) {
+        val spot = RadialGradient(0.5f * w, 0.4f * h, 0.85f * maxOf(w, h), b.top, b.bottom, Shader.TileMode.CLAMP)
+        canvas.drawPaint(Paint().apply { shader = spot })
+        // the floor sweep is a little darker than the wall
+        canvas.drawRect(0f, 0.7f * h, w, h, Paint().apply {
+            shader = LinearGradient(0f, 0.7f * h, 0f, h, 0, 0x33000000, Shader.TileMode.CLAMP)
+        })
+        return bmp
+    }
     canvas.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 0f, h, b.top, b.bottom, Shader.TileMode.CLAMP) })
     // soft out-of-focus lights
     val m = minOf(w, h)

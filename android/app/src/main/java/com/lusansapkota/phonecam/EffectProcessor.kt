@@ -52,6 +52,7 @@ class EffectProcessor(private val context: Context) : SurfaceProcessor {
     private val segExecutor = Executors.newSingleThreadExecutor()
 
     @Volatile var effects: Effects = Effects()
+    @Volatile var mirror = false
     @Volatile private var pendingBackground: Bitmap? = null
     @Volatile private var backgroundChanged = false
 
@@ -294,6 +295,7 @@ class EffectProcessor(private val context: Context) : SurfaceProcessor {
         val f = FILTERS.getOrElse(e.filter) { FILTERS[0] }
         GLES30.glUniformMatrix3fv(p.loc("uFilter"), 1, true, f.matrix, 0)
         GLES30.glUniform3fv(p.loc("uFilterOffset"), 1, f.offset, 0)
+        GLES30.glUniform1f(p.loc("uMirror"), if (mirror) 1f else 0f)
         p.drawQuad(flipY = false)
     }
 
@@ -389,11 +391,12 @@ private class Program(vertex: String, fragment: String) {
 private const val VERTEX = """#version 300 es
 in vec2 aPos;
 uniform float uFlipY;
+uniform float uMirror;
 out vec2 vUv;
 void main() {
     vUv = aPos * 0.5 + 0.5;
     if (uFlipY > 0.5) vUv.y = 1.0 - vUv.y;
-    gl_Position = vec4(aPos, 0.0, 1.0);
+    gl_Position = vec4(uMirror > 0.5 ? -aPos.x : aPos.x, aPos.y, 0.0, 1.0);
 }"""
 
 private const val COPY_FRAGMENT = """#version 300 es
